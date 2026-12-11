@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     deepgram_tts_model: str = "aura-2-andromeda-en"
 
     openrouter_model: str = "meta-llama/llama-3.3-70b-instruct:free"
-    groq_llm_model: str = "llama-3.3-70b-versatile"
+    groq_llm_model: str = "openai/gpt-oss-120b"
 
     max_upload_bytes: int = 5 * 1024 * 1024
     parse_timeout_seconds: float = 10.0

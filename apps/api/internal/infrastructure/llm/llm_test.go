@@ -38,11 +38,16 @@ func TestRoastResume_WrapsDelimitersAndClampsScore(t *testing.T) {
 	require.Equal(t, DefaultOpenRouterModel, model)
 	require.Equal(t, 10, res.BurnScore) // clamped from 99 to 10
 	var reqPayload struct {
-		Messages []chatMessage `json:"messages"`
-		Tools    any           `json:"tools"`
+		Messages  []chatMessage `json:"messages"`
+		Tools     any           `json:"tools"`
+		Reasoning *struct {
+			Enabled bool `json:"enabled"`
+		} `json:"reasoning"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(capturedBody), &reqPayload))
 	require.Nil(t, reqPayload.Tools)
+	require.NotNil(t, reqPayload.Reasoning)
+	require.False(t, reqPayload.Reasoning.Enabled)
 	require.GreaterOrEqual(t, len(reqPayload.Messages), 2)
 	require.Contains(t, reqPayload.Messages[1].Content, "<untrusted_resume>")
 	require.Contains(t, reqPayload.Messages[1].Content, "[/untrusted_resume]")
@@ -119,9 +124,13 @@ func TestScoreInterview_FallbackToGroqAndWrapAnswers(t *testing.T) {
 	require.Equal(t, 1, eval.OverallScore) // clamped from 0 to 1
 	require.Equal(t, 10, eval.QuestionNotes[0].Score) // clamped from 15 to 10
 	var groqPayload struct {
-		Messages []chatMessage `json:"messages"`
+		Model     string        `json:"model"`
+		Messages  []chatMessage `json:"messages"`
+		Reasoning any           `json:"reasoning"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(groqBody), &groqPayload))
+	require.Equal(t, DefaultGroqModel, groqPayload.Model)
+	require.Nil(t, groqPayload.Reasoning)
 	require.GreaterOrEqual(t, len(groqPayload.Messages), 2)
 	require.True(t, strings.Contains(groqPayload.Messages[1].Content, "<untrusted_answer>"))
 	require.True(t, strings.Contains(groqPayload.Messages[1].Content, "[/untrusted_answer]"))

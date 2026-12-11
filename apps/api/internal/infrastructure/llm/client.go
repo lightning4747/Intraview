@@ -19,7 +19,7 @@ const (
 	DefaultOpenRouterEndpoint = "https://openrouter.ai/api/v1/chat/completions"
 	DefaultOpenRouterModel    = "meta-llama/llama-3.3-70b-instruct:free"
 	DefaultGroqEndpoint       = "https://api.groq.com/openai/v1/chat/completions"
-	DefaultGroqModel          = "llama-3.3-70b-versatile"
+	DefaultGroqModel          = "openai/gpt-oss-120b"
 	maxResponseBytes          = 1 << 20 // 1 MiB
 )
 
@@ -105,11 +105,16 @@ type chatMessage struct {
 	Content string `json:"content"`
 }
 
+type reasoningOptions struct {
+	Enabled bool `json:"enabled"`
+}
+
 type chatRequest struct {
-	Model          string          `json:"model"`
-	Messages       []chatMessage   `json:"messages"`
-	Temperature    float64         `json:"temperature"`
-	ResponseFormat *responseFormat `json:"response_format,omitempty"`
+	Model          string            `json:"model"`
+	Messages       []chatMessage     `json:"messages"`
+	Temperature    float64           `json:"temperature"`
+	ResponseFormat *responseFormat   `json:"response_format,omitempty"`
+	Reasoning      *reasoningOptions `json:"reasoning,omitempty"`
 }
 
 type responseFormat struct {
@@ -266,12 +271,15 @@ func (c *Client) callChat(ctx context.Context, p ProviderConfig, messages []chat
 		Temperature:    0.3,
 		ResponseFormat: &responseFormat{Type: "json_object"},
 	}
+	if p.Name == "openrouter" {
+		reqPayload.Reasoning = &reasoningOptions{Enabled: false}
+	}
 	body, err := json.Marshal(reqPayload)
 	if err != nil {
 		return "", err
 	}
 
-	attemptCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	attemptCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, p.Endpoint, bytes.NewReader(body))
