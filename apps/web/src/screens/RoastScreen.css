@@ -1,0 +1,30 @@
+/* screen-specific helpers, prefixed 'roast-' */
+.roast-dots { pointer-events: none; }
+.roast-art { position: absolute; pointer-events: none; user-select: none; z-index: 1; }
+.roast-art--left { left: 1%; top: 6%; width: 118px; --roast-rot: -8deg; transform: rotate(var(--roast-rot)); opacity: 0.85; }
+.roast-art--right { right: 1%; top: 28%; width: 128px; --roast-rot: 9deg; transform: rotate(var(--roast-rot)); opacity: 0.85; }
+@media (max-width: 1180px) { .roast-art { display: none; } }
+.roast-dots ~ div:last-child { overflow-wrap: anywhere; }
+.roast-dots ~ div:last-child article {
+  transition: transform .16s ease-out, box-shadow .16s ease-out;
+}
+.roast-dots ~ div:last-child article:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 #111111 !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .roast-art { animation: roast-float 4.8s ease-in-out infinite alternate; }
+  .roast-art--right { animation-delay: .6s; animation-duration: 5.5s; }
+  .roast-dots ~ div:last-child article { animation: roast-enter .38s cubic-bezier(.2,.8,.2,1) backwards; }
+  .roast-dots ~ div:last-child article:nth-of-type(2) { animation-delay: 70ms; }
+  .roast-dots ~ div:last-child article:nth-of-type(3) { animation-delay: 140ms; }
+  .roast-dots ~ div:last-child article:nth-of-type(4) { animation-delay: 210ms; }
+}
+@keyframes roast-float {
+  from { transform: translateY(0) rotate(var(--roast-rot, 0deg)); }
+  to { transform: translateY(-9px) rotate(calc(var(--roast-rot, 0deg) + 3deg)); }
+}
+@keyframes roast-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}

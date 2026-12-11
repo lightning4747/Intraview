@@ -1,0 +1,79 @@
+/* Global base styles shared by every screen. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--intraview-bg);
+  color: var(--intraview-ink);
+  font-family: var(--intraview-font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--intraview-blue); }
+a:hover { color: var(--intraview-blue-hover); }
+button { font-family: inherit; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--intraview-blue); outline-offset: 2px; }
+
+.intraview-panel {
+  width: min(800px, calc(100% - 36px));
+  margin: 7vh auto;
+  padding: clamp(22px, 5vw, 52px);
+  background: #fff;
+  border: 2px solid #111;
+  border-radius: 22px;
+  box-shadow: 6px 6px 0 #7b5cff;
+  overflow-wrap: anywhere;
+}
+.intraview-panel h1 { margin: 0 0 12px; font-size: clamp(34px, 6vw, 56px); letter-spacing: -0.045em; }
+.intraview-panel p, .intraview-panel li { font-size: 17px; line-height: 1.55; }
+.intraview-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.intraview-actions a, .intraview-actions button {
+  color: #fff; background: #111; border: 2px solid #111; border-radius: 10px;
+  padding: 10px 16px; font: inherit; text-decoration: none; cursor: pointer;
+  transition: transform .14s ease-out, box-shadow .14s ease-out;
+}
+.intraview-actions a:hover, .intraview-actions button:not(:disabled):hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 3px 3px 0 #7b5cff;
+  color: #fff;
+}
+.intraview-actions a:active, .intraview-actions button:not(:disabled):active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #7b5cff;
+}
+.intraview-panel .intraview-kicker { font: 700 13px 'JetBrains Mono', monospace; color: #5b3ce6; }
+.intraview-panel .intraview-score { font-size: 52px; font-weight: 800; margin: 0; }
+.intraview-score span { font-size: 22px; color: #55554f; }
+.intraview-feedback section { border-top: 1px solid #dcdcd6; margin-top: 22px; }
+.intraview-error { color: #a92709; }
+.intraview-inline-button { border: 0; cursor: pointer; font-family: inherit; }
+.intraview-inline-button:disabled { cursor: wait; opacity: .65; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .intraview-content-enter {
+    animation: intraview-page-in 260ms cubic-bezier(.24,.65,.28,1) backwards;
+  }
+  ::view-transition-new(root) {
+    animation: intraview-page-in 260ms cubic-bezier(.24,.65,.28,1) both;
+  }
+  ::view-transition-old(root) {
+    animation: intraview-page-out 160ms ease-out both;
+  }
+}
+
+@keyframes intraview-page-in {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes intraview-page-out {
+  to { opacity: 0; }
+}
+
+.feedback-transcript details { border-bottom: 1px solid #e0ded7; padding: 12px 0; }
+.feedback-transcript summary { cursor: pointer; line-height: 1.5; font-weight: 600; }
+.feedback-transcript details p { margin: 8px 0 0; white-space: pre-wrap; }
+@media print {
+  body { background: white; }
+  .intraview-feedback { margin: 0; width: 100%; padding: 0; border: 0; box-shadow: none; }
+  .intraview-feedback .intraview-actions { display: none; }
+  .intraview-feedback h2, .feedback-transcript summary { break-after: avoid; }
+}

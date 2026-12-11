@@ -1,0 +1,38 @@
+/* Intraview design tokens. */
+:root {
+  /* surfaces */
+  --intraview-bg: #FAFAF7;
+  --intraview-surface: #FFFFFF;
+  --intraview-surface-muted: #EDEDE7;
+  --intraview-stage: #F1F1EC;
+  --intraview-line: #111111;
+
+  /* text */
+  --intraview-ink: #111111;
+  --intraview-ink-muted: #55554F;
+  --intraview-ink-subtle: #6E6E66;
+  --intraview-on-dark: #FFFFFF;
+
+  /* accents — each has one job */
+  --intraview-black: #111111;
+  --intraview-blue: #2B4CFF;
+  --intraview-blue-hover: #1A35D6;
+  --intraview-tomato: #FF4A1C;
+  --intraview-tomato-text: #D93A0E;
+  --intraview-yellow: #FFD23F;
+  --intraview-yellow-deep: #F5C400;
+  --intraview-violet: #7B5CFF;
+  --intraview-violet-text: #5B3CE6;
+
+  /* shape */
+  --intraview-radius-sm: 10px;
+  --intraview-radius-md: 12px;
+  --intraview-radius-lg: 18px;
+  --intraview-radius-xl: 22px;
+  --intraview-shadow-hard: 4px 4px 0 #111111;
+  --intraview-border: 2px solid #111111;
+
+  /* type */
+  --intraview-font-sans: 'Archivo', system-ui, sans-serif;
+  --intraview-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
