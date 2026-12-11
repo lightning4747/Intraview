@@ -686,10 +686,12 @@ export default function InterviewScreen({
             <h1>
               {status === 'ending'
                 ? 'Preparing your feedback…'
-                : question?.text ||
-                  (status === 'disconnected'
-                    ? 'Interview interrupted'
-                    : 'Joining your interview…')}
+                : isRefundStatus(backendStatus) || status === 'finished'
+                  ? 'Interview ended — credit refunded'
+                  : question?.text ||
+                    (status === 'disconnected'
+                      ? 'Interview interrupted'
+                      : 'Joining your interview…')}
             </h1>
 
             {captions && draftAnswer && (

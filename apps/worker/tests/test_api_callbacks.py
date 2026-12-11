@@ -91,3 +91,41 @@ def test_internal_join_interview_requires_hmac_and_accepts_valid_request(
     assert signed.status_code == 202
     assert signed.json() == {"status": "accepted", "interviewId": "iv-999"}
     assert dispatched == [("iv-999", "intraview-iv-999")]
+
+
+async def test_interviewer_ask_handles_question_with_index_key() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from app.voice.agent import Interviewer
+
+    sent: list[tuple[str, dict[str, Any]]] = []
+
+    class FakeSpeech:
+        def add_done_callback(self, _cb: Any) -> None:
+            return None
+
+    class FakeSession:
+        def say(self, *_args: Any, **_kwargs: Any) -> FakeSpeech:
+            return FakeSpeech()
+
+    class FakeAgent(Interviewer):
+        @property
+        def session(self) -> Any:  # type: ignore[override]
+            return FakeSession()
+
+        async def send(self, kind: str, **payload: Any) -> None:
+            sent.append((kind, payload))
+
+    ctx = SimpleNamespace(room=SimpleNamespace(local_participant=AsyncMock()))
+    plan = {
+        "interviewId": "iv-1",
+        "identity": "candidate-1",
+        "questions": [{"index": 0, "topic": "Systems", "text": "Explain Postgres MVCC."}],
+    }
+    agent = FakeAgent(ctx, plan, answer_model=AsyncMock())
+    await agent.ask(opening=True)
+
+    assert sent == [
+        ("question", {"index": 0, "topic": "Systems", "text": "Explain Postgres MVCC."})
+    ]

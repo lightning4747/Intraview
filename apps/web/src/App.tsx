@@ -70,7 +70,15 @@ function Notice({
   );
 }
 
-function JobRunner({ resume, kind }: { resume: ResumeDTO; kind: ActionType }) {
+function JobRunner({
+  resume,
+  kind,
+  onRefreshUser,
+}: {
+  resume: ResumeDTO;
+  kind: ActionType;
+  onRefreshUser: () => void;
+}) {
   const [spiceLevel, setSpiceLevel] = useState<SpiceLevel>('medium');
   const [jobId, setJobId] = useState<string | null>(null);
   const [enqueueError, setEnqueueError] = useState('');
@@ -102,6 +110,7 @@ function JobRunner({ resume, kind }: { resume: ResumeDTO; kind: ActionType }) {
       .then((res) => {
         if (!controller.signal.aborted) {
           setJobId(res.jobId);
+          onRefreshUser();
         }
       })
       .catch((err: unknown) => {
@@ -118,6 +127,12 @@ function JobRunner({ resume, kind }: { resume: ResumeDTO; kind: ActionType }) {
 
   const jobQuery = useJobQuery(jobId);
   const job = jobQuery.data;
+
+  useEffect(() => {
+    if (job?.status === 'COMPLETED' || job?.status === 'FAILED') {
+      onRefreshUser();
+    }
+  }, [job?.status, onRefreshUser]);
 
   const errorMessage =
     enqueueError ||
@@ -305,6 +320,7 @@ export default function App() {
           key={`${route}-${resume.id}`}
           resume={resume}
           kind={route === '#/roast' ? 'roast' : 'improve'}
+          onRefreshUser={refreshUser}
         />
       );
     }

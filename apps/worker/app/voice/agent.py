@@ -207,7 +207,7 @@ class Interviewer(Agent):
 
     async def ask(self, opening: bool = False, repeat: bool = False) -> None:
         question = self.plan["questions"][self.index]
-        await self.send("question", index=self.index, **question)
+        await self.send("question", **{**question, "index": self.index})
         prefix = "Hi, I'm Intraview. Let's get started. " if opening else ""
         self.speech = self.session.say(
             prefix + question["text"],
