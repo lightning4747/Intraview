@@ -2,6 +2,8 @@
 
 AI-powered resume critique, rewrite suggestions, and real-time voice mock interviews built with a Go API, River transactional job queue, Python FastAPI + LiveKit voice worker, PostgreSQL, and React/TypeScript.
 
+![Intraview Home Screen](./home_screen.png)
+
 ## Architecture
 
 ```mermaid
