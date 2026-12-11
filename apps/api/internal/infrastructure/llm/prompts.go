@@ -49,8 +49,13 @@ func buildImproveMessages(resumeText string) []chatMessage {
 Output JSON schema:
 {
   "summary": "overall improvement summary",
-  "suggestions": [{"section": "string", "reason": "string", "before": "string", "after": "string"}]
-}`
+  "suggestions": [{"section": "Summary|Experience|Projects|Skills|Education|Certifications|Formatting|Other", "reason": "string", "before": "string", "after": "string"}]
+}
+Rules for suggestions:
+- Give at most 6 non-overlapping, independently applicable rewrites.
+- Every "before" value MUST be an exact, uniquely occurring contiguous substring copied verbatim from the supplied resume (including spaces and line breaks).
+- NEVER invent metrics, credentials, skills, URLs, usernames, handles, or outcomes. Preserve every existing URL, username, and contact detail verbatim.
+- If verified specifics (metrics, links, usernames) are missing, ask for them in "reason" instead of fabricating them in "after".`
 	user := "Provide concrete, actionable resume improvements with before/after rewrites.\n\n" + wrapResume(resumeText)
 	return []chatMessage{
 		{Role: "system", Content: sys},

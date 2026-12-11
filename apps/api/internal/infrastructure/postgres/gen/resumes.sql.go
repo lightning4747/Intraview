@@ -89,35 +89,27 @@ func (q *Queries) GetResumeByID(ctx context.Context, arg GetResumeByIDParams) (R
 }
 
 const listResumesByUser = `-- name: ListResumesByUser :many
-SELECT id, user_id, title, content_sha256, created_at, expires_at
+SELECT id, user_id, title, extracted_text, content_sha256, created_at, expires_at
 FROM resumes
 WHERE user_id = $1 AND expires_at > now()
 ORDER BY created_at DESC
 LIMIT 50
 `
 
-type ListResumesByUserRow struct {
-	ID            uuid.UUID `json:"id"`
-	UserID        uuid.UUID `json:"user_id"`
-	Title         string    `json:"title"`
-	ContentSha256 string    `json:"content_sha256"`
-	CreatedAt     time.Time `json:"created_at"`
-	ExpiresAt     time.Time `json:"expires_at"`
-}
-
-func (q *Queries) ListResumesByUser(ctx context.Context, userID uuid.UUID) ([]ListResumesByUserRow, error) {
+func (q *Queries) ListResumesByUser(ctx context.Context, userID uuid.UUID) ([]Resume, error) {
 	rows, err := q.db.Query(ctx, listResumesByUser, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListResumesByUserRow{}
+	items := []Resume{}
 	for rows.Next() {
-		var i ListResumesByUserRow
+		var i Resume
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
 			&i.Title,
+			&i.ExtractedText,
 			&i.ContentSha256,
 			&i.CreatedAt,
 			&i.ExpiresAt,

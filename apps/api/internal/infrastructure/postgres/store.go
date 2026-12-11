@@ -251,14 +251,7 @@ func (s *Store) ListResumesByUser(ctx context.Context, userID string) ([]domain.
 	}
 	out := make([]domain.Resume, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, domain.Resume{
-			ID:            r.ID.String(),
-			UserID:        r.UserID.String(),
-			Title:         r.Title,
-			ContentSHA256: r.ContentSha256,
-			CreatedAt:     r.CreatedAt,
-			ExpiresAt:     r.ExpiresAt,
-		})
+		out = append(out, mapResume(r))
 	}
 	return out, nil
 }

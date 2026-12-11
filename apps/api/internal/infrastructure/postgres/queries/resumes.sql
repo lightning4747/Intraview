@@ -9,7 +9,7 @@ FROM resumes
 WHERE id = $1 AND user_id = $2 AND expires_at > now();
 
 -- name: ListResumesByUser :many
-SELECT id, user_id, title, content_sha256, created_at, expires_at
+SELECT id, user_id, title, extracted_text, content_sha256, created_at, expires_at
 FROM resumes
 WHERE user_id = $1 AND expires_at > now()
 ORDER BY created_at DESC

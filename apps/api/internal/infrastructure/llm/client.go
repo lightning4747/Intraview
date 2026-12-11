@@ -161,6 +161,11 @@ func (c *Client) ImproveResume(ctx context.Context, resumeText string) (domain.I
 		if err := domain.ValidateImproveResult(&r); err != nil {
 			return domain.ImproveResult{}, err
 		}
+		for _, s := range r.Suggestions {
+			if strings.Count(resumeText, s.Before) != 1 {
+				return domain.ImproveResult{}, fmt.Errorf("%w: suggestion 'before' must appear exactly once in resume", domain.ErrValidation)
+			}
+		}
 		return r, nil
 	})
 }

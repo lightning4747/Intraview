@@ -125,17 +125,51 @@ def _extract_pdf_text(data: bytes) -> str:
         raise DocumentValidationError(f"Failed to parse PDF: {err}") from err
 
 
+def _paragraph_text_with_links(paragraph: docx.text.paragraph.Paragraph) -> str:
+    """Extract paragraph text including DOCX <w:hyperlink> display text and target URLs."""
+    w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    r_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    parts: list[str] = []
+    for child in paragraph._element:
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag == "r":
+            for node in child.findall(f".//{{{w_ns}}}t"):
+                if node.text:
+                    parts.append(node.text)
+        elif tag == "hyperlink":
+            link_text = "".join(
+                node.text for node in child.findall(f".//{{{w_ns}}}t") if node.text
+            ).strip()
+            rel_id = child.get(f"{{{r_ns}}}id")
+            url = ""
+            if rel_id and rel_id in paragraph.part.rels:
+                url = str(paragraph.part.rels[rel_id].target_ref or "").strip()
+            if link_text and url and url not in link_text:
+                parts.append(f"{link_text} ({url})")
+            elif link_text:
+                parts.append(link_text)
+            elif url:
+                parts.append(url)
+    return "".join(parts).strip()
+
+
 def _extract_docx_text(data: bytes) -> str:
     try:
         document = docx.Document(io.BytesIO(data))
         parts: list[str] = []
         for paragraph in document.paragraphs:
-            text = paragraph.text.strip()
+            text = _paragraph_text_with_links(paragraph)
             if text:
                 parts.append(text)
         for table in document.tables:
             for row in table.rows:
-                cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+                cells = [
+                    " ".join(
+                        filter(None, (_paragraph_text_with_links(p) for p in cell.paragraphs))
+                    ).strip()
+                    for cell in row.cells
+                ]
+                cells = [c for c in cells if c]
                 if cells:
                     parts.append(" | ".join(cells))
         return "\n".join(parts).strip()

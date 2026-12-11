@@ -446,6 +446,10 @@
 }
 
 @media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
   .improve-workspace {
     padding: 0;
     background: white;
@@ -480,6 +484,7 @@
     max-height: none !important;
   }
   .resume-preview__paper {
+    padding: 14mm !important;
     box-shadow: none !important;
     min-height: auto !important;
   }

@@ -143,3 +143,30 @@ def test_subprocess_timeout_kills_child_process(monkeypatch: pytest.MonkeyPatch)
 
     assert len(spawned) == 1
     assert spawned[0].poll() is not None
+
+
+def test_docx_preserves_hyperlink_urls() -> None:
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    doc = docx.Document()
+    p = doc.add_paragraph("Links: ")
+    rel_id = p.part.relate_to(
+        "https://github.com/lightning4747",
+        docx.opc.constants.RELATIONSHIP_TYPE.HYPERLINK,
+        is_external=True,
+    )
+    hyperlink = OxmlElement("w:hyperlink")
+    hyperlink.set(qn("r:id"), rel_id)
+    run = OxmlElement("w:r")
+    text_el = OxmlElement("w:t")
+    text_el.text = "GitHub"
+    run.append(text_el)
+    hyperlink.append(run)
+    p._p.append(hyperlink)
+
+    buf = io.BytesIO()
+    doc.save(buf)
+
+    extracted = parse_document(buf.getvalue())
+    assert "GitHub (https://github.com/lightning4747)" in extracted
