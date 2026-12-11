@@ -44,6 +44,7 @@ export default function LandingScreen({
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<LandingMode | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -220,6 +221,7 @@ export default function LandingScreen({
             aria-expanded={historyOpen}
             onClick={() => {
               setHistoryOpen((v) => !v);
+              setAccountOpen(false);
               setConfirmDelete(false);
             }}
             style={{
@@ -252,6 +254,59 @@ export default function LandingScreen({
               <path d="M3 3v5h5" />
               <path d="M12 7v5l3 2" />
             </svg>
+            History
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            className="landing-account-btn"
+            aria-expanded={accountOpen}
+            onClick={() => {
+              setAccountOpen((v) => !v);
+              setHistoryOpen(false);
+              setConfirmDelete(false);
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              height: '48px',
+              padding: '0 20px',
+              borderRadius: '12px',
+              border: '2px solid #111111',
+              background: '#FFFFFF',
+              font: "400 17px 'Archivo', sans-serif",
+              color: '#111111',
+              cursor: 'pointer',
+              boxShadow: '4px 4px 0 #111111',
+            }}
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
             Account
             <svg
               width="14"
@@ -277,13 +332,22 @@ export default function LandingScreen({
                 exit={{ opacity: 0, y: -6, scale: 0.97 }}
                 transition={{ type: 'spring', stiffness: 360, damping: 26 }}
               >
-                <p style={{ fontSize: '13px', fontFamily: "'JetBrains Mono', monospace", color: '#55554F' }}>
-                  {user.email}
+                <p
+                  style={{
+                    fontSize: '12px',
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    color: '#55554F',
+                  }}
+                >
+                  Recent resumes
                 </p>
 
                 {recentList.length > 0 ? (
                   <div style={{ marginTop: '12px', display: 'grid', gap: '10px' }}>
-                    {recentList.slice(0, 3).map((item) => (
+                    {recentList.slice(0, 5).map((item) => (
                       <div key={item.id} style={{ borderTop: '1px solid #edede7', paddingTop: '10px' }}>
                         <strong style={{ display: 'block', fontSize: '15px' }}>{item.title}</strong>
                         <div className="intraview-actions" style={{ marginTop: '8px' }}>
@@ -329,6 +393,47 @@ export default function LandingScreen({
                     </a>
                   </p>
                 )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {accountOpen && (
+              <motion.div
+                className="intraview-history"
+                style={{ right: 0 }}
+                initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+              >
+                <p
+                  style={{
+                    fontSize: '12px',
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    color: '#55554F',
+                  }}
+                >
+                  Signed in as
+                </p>
+                <p
+                  style={{
+                    marginTop: '6px',
+                    fontSize: '14px',
+                    fontFamily: "'JetBrains Mono', monospace",
+                    color: '#111111',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {user.email}
+                </p>
+                <p style={{ marginTop: '6px', fontSize: '14px', color: '#55554F' }}>
+                  Balance: <strong>{user.creditBalance}</strong>{' '}
+                  {user.creditBalance === 1 ? 'credit' : 'credits'}
+                </p>
 
                 <div
                   style={{

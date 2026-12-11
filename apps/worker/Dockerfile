@@ -16,10 +16,12 @@ RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin worker
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY app ./app
+COPY start.sh ./start.sh
+RUN chmod +x ./start.sh
 
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
 
 USER worker
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["./start.sh"]

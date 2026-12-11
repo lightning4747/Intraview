@@ -652,3 +652,9 @@ async def entrypoint(ctx: JobContext) -> None:
             await fallback_model.aclose()
         await callbacks.aclose()
         ctx.shutdown(reason="Interview ended")
+
+
+if __name__ == "__main__":
+    from livekit.agents import cli
+
+    cli.run_app(server)

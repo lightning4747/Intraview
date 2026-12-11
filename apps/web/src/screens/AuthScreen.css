@@ -82,6 +82,7 @@
 }
 
 .auth-field input {
+  width: 100%;
   height: 46px;
   padding: 0 14px;
   border: var(--intraview-border);
@@ -89,6 +90,35 @@
   background: var(--intraview-surface);
   color: var(--intraview-ink);
   font: 400 16px var(--intraview-font-sans);
+}
+
+.auth-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-password-wrap input {
+  padding-right: 72px;
+}
+
+.auth-password-toggle {
+  position: absolute;
+  right: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1.5px solid var(--intraview-ink);
+  border-radius: 6px;
+  background: var(--intraview-surface-muted);
+  color: var(--intraview-ink);
+  font: 700 11px/1 var(--intraview-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.auth-password-toggle:hover {
+  background: var(--intraview-yellow);
 }
 
 .auth-submit {

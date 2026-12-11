@@ -271,7 +271,10 @@ func (c *Client) callChat(ctx context.Context, p ProviderConfig, messages []chat
 		return "", err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.Endpoint, bytes.NewReader(body))
+	attemptCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, p.Endpoint, bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}

@@ -57,6 +57,10 @@ func NewRoastImproveWorker(store domain.Store, q *gen.Queries, llm domain.LLMPro
 	return &RoastImproveWorker{store: store, q: q, llm: llm, logger: logger}
 }
 
+func (w *RoastImproveWorker) Timeout(*river.Job[RoastImproveArgs]) time.Duration {
+	return 2 * time.Minute
+}
+
 func (w *RoastImproveWorker) Work(ctx context.Context, job *river.Job[RoastImproveArgs]) error {
 	ctx = extractTraceContext(ctx, job.Args.Traceparent)
 	jobUUID, err := uuid.Parse(job.Args.JobID)

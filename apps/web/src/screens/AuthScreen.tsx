@@ -13,6 +13,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -126,18 +127,29 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
 
           <div className="auth-field">
             <label htmlFor="auth-password">Password (min 10 characters)</label>
-            <input
-              id="auth-password"
-              type="password"
-              required
-              minLength={10}
-              maxLength={128}
-              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-              value={password}
-              disabled={busy}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 10 characters"
-            />
+            <div className="auth-password-wrap">
+              <input
+                id="auth-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={10}
+                maxLength={128}
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                value={password}
+                disabled={busy}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 10 characters"
+              />
+              <button
+                type="button"
+                className="auth-password-toggle"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
           </div>
 
           <TurnstileWidget resetKey={turnstileResetKey} onToken={setTurnstileToken} />
