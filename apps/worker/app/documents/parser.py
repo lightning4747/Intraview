@@ -1,0 +1,199 @@
+"""Hardened PDF and DOCX text extractor with magic-byte, zip-bomb, and timeout guards."""
+
+from __future__ import annotations
+
+import io
+import os
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+from typing import Literal
+
+import docx
+from pypdf import PdfReader
+
+MAX_DOCUMENT_BYTES = 5 * 1024 * 1024  # 5 MiB
+MAX_DOCX_ENTRIES = 200
+MAX_DOCX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024  # 25 MiB
+MAX_DOCX_COMPRESSION_RATIO = 100
+DEFAULT_PARSE_TIMEOUT_SECONDS = 10.0
+
+PDF_MAGIC = b"%PDF-"
+ZIP_MAGIC = b"PK\x03\x04"
+
+DocumentKind = Literal["pdf", "docx"]
+
+
+class DocumentParseError(Exception):
+    """Base error for document parsing failures."""
+
+
+class DocumentValidationError(DocumentParseError):
+    """Raised when a document fails size, magic-byte, or zip-bomb validation."""
+
+
+class DocumentSizeError(DocumentValidationError):
+    """Raised when a document exceeds the 5 MiB limit or is empty."""
+
+
+class DocumentParseTimeoutError(DocumentParseError):
+    """Raised when document parsing exceeds the subprocess timeout."""
+
+
+def detect_document_kind(data: bytes) -> DocumentKind:
+    """Detect PDF or DOCX strictly from magic bytes and container structure."""
+    if not data:
+        raise DocumentSizeError("Document is empty")
+    if len(data) > MAX_DOCUMENT_BYTES:
+        raise DocumentSizeError(
+            f"Document exceeds maximum allowed size of {MAX_DOCUMENT_BYTES} bytes"
+        )
+
+    if data.startswith(PDF_MAGIC):
+        return "pdf"
+
+    if data.startswith(ZIP_MAGIC):
+        _validate_docx_zip(data)
+        return "docx"
+
+    raise DocumentValidationError("Unsupported document format")
+
+
+def _validate_docx_zip(data: bytes) -> None:
+    """Verify ZIP container is a valid DOCX and passes zip-bomb limits."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+            infos = zf.infolist()
+            if len(infos) > MAX_DOCX_ENTRIES:
+                raise DocumentValidationError(
+                    f"DOCX exceeds maximum entry count ({MAX_DOCX_ENTRIES})"
+                )
+
+            names = {info.filename for info in infos}
+            has_content_types = "[Content_Types].xml" in names
+            has_word_dir = any(name.startswith("word/") for name in names)
+            if not (has_content_types and has_word_dir):
+                raise DocumentValidationError("ZIP archive is not a valid DOCX document")
+
+            total_uncompressed = 0
+            total_compressed = 0
+            for info in infos:
+                if info.file_size < 0 or info.compress_size < 0:
+                    raise DocumentValidationError("Invalid ZIP entry size")
+                total_uncompressed += info.file_size
+                total_compressed += info.compress_size
+
+                if total_uncompressed > MAX_DOCX_UNCOMPRESSED_BYTES:
+                    raise DocumentValidationError(
+                        f"DOCX exceeds maximum uncompressed size ({MAX_DOCX_UNCOMPRESSED_BYTES} B)"
+                    )
+
+                if info.file_size > 0:
+                    if info.compress_size == 0:
+                        raise DocumentValidationError("DOCX entry has suspicious compression ratio")
+                    if (info.file_size / info.compress_size) > MAX_DOCX_COMPRESSION_RATIO:
+                        raise DocumentValidationError(
+                            f"DOCX entry exceeds {MAX_DOCX_COMPRESSION_RATIO}:1 compression ratio"
+                        )
+
+            if total_uncompressed > 0 and (
+                total_compressed == 0
+                or (total_uncompressed / total_compressed) > MAX_DOCX_COMPRESSION_RATIO
+            ):
+                raise DocumentValidationError(
+                    f"DOCX archive exceeds {MAX_DOCX_COMPRESSION_RATIO}:1 compression ratio"
+                )
+    except zipfile.BadZipFile as err:
+        raise DocumentValidationError("Corrupted DOCX ZIP container") from err
+
+
+def extract_text_in_process(data: bytes) -> str:
+    """Validate and extract text from PDF or DOCX bytes in the current process."""
+    kind = detect_document_kind(data)
+    if kind == "pdf":
+        return _extract_pdf_text(data)
+    return _extract_docx_text(data)
+
+
+def _extract_pdf_text(data: bytes) -> str:
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        pages = [(page.extract_text() or "").strip() for page in reader.pages]
+        return "\n".join(part for part in pages if part).strip()
+    except Exception as err:
+        raise DocumentValidationError(f"Failed to parse PDF: {err}") from err
+
+
+def _extract_docx_text(data: bytes) -> str:
+    try:
+        document = docx.Document(io.BytesIO(data))
+        parts: list[str] = []
+        for paragraph in document.paragraphs:
+            text = paragraph.text.strip()
+            if text:
+                parts.append(text)
+        for table in document.tables:
+            for row in table.rows:
+                cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+                if cells:
+                    parts.append(" | ".join(cells))
+        return "\n".join(parts).strip()
+    except Exception as err:
+        raise DocumentValidationError(f"Failed to parse DOCX: {err}") from err
+
+
+def parse_document(
+    data: bytes,
+    timeout_seconds: float = DEFAULT_PARSE_TIMEOUT_SECONDS,
+) -> str:
+    """Parse PDF or DOCX bytes in an isolated subprocess with a hard timeout."""
+    detect_document_kind(data)
+
+    worker_root = str(Path(__file__).resolve().parents[2])
+    env = os.environ.copy()
+    existing_pp = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{worker_root}{os.pathsep}{existing_pp}" if existing_pp else worker_root
+
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "app.documents.parser", "--worker"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+    )
+    try:
+        stdout, stderr = proc.communicate(input=data, timeout=timeout_seconds)
+    except subprocess.TimeoutExpired as err:
+        proc.kill()
+        proc.wait()
+        raise DocumentParseTimeoutError(
+            f"Document parsing timed out after {timeout_seconds}s"
+        ) from err
+
+    if proc.returncode == 2:
+        msg = stderr.decode("utf-8", errors="replace").strip() or "Invalid document"
+        raise DocumentValidationError(msg)
+    if proc.returncode != 0:
+        msg = stderr.decode("utf-8", errors="replace").strip() or "Document parse failed"
+        raise DocumentParseError(msg)
+
+    return stdout.decode("utf-8", errors="replace").strip()
+
+
+def _worker_main() -> int:
+    raw = sys.stdin.buffer.read()
+    try:
+        text = extract_text_in_process(raw)
+    except DocumentValidationError as err:
+        sys.stderr.write(str(err))
+        return 2
+    except Exception as err:
+        sys.stderr.write(str(err))
+        return 1
+    sys.stdout.buffer.write(text.encode("utf-8"))
+    return 0
+
+
+if __name__ == "__main__" and "--worker" in sys.argv:
+    raise SystemExit(_worker_main())
