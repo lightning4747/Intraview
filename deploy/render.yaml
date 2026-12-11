@@ -1,0 +1,92 @@
+services:
+  - type: web
+    name: intraview-api
+    runtime: docker
+    plan: free
+    dockerfilePath: apps/api/Dockerfile
+    dockerContext: apps/api
+    healthCheckPath: /healthz
+    autoDeploy: false
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_DIRECT
+        value: "true"
+      - key: INTERNAL_HMAC_SECRET
+        sync: false
+      - key: WORKER_URL
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_MODEL
+        value: meta-llama/llama-3.3-70b-instruct:free
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: LIVEKIT_AGENT_NAME
+        value: intraview-interviewer
+      - key: TURNSTILE_SECRET
+        sync: false
+      - key: TURNSTILE_TEST_MODE
+        value: "false"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: PROXY_SHARED_SECRET
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DISABLE_SIGNUPS
+        value: "false"
+      - key: DISABLE_INTERVIEWS
+        value: "false"
+      - key: DISABLE_LLM_JOBS
+        value: "false"
+      - key: DAILY_SIGNUP_CAP
+        value: "50"
+      - key: DAILY_ROAST_CAP
+        value: "100"
+      - key: DAILY_IMPROVE_CAP
+        value: "100"
+      - key: DAILY_INTERVIEW_CAP
+        value: "30"
+      - key: OTEL_SERVICE_NAME
+        value: intraview-api
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false
+
+  - type: web
+    name: intraview-worker
+    runtime: docker
+    plan: free
+    dockerfilePath: apps/worker/Dockerfile
+    dockerContext: apps/worker
+    healthCheckPath: /healthz
+    autoDeploy: false
+    envVars:
+      - key: INTERNAL_HMAC_SECRET
+        sync: false
+      - key: API_BASE_URL
+        sync: false
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: DEEPGRAM_API_KEY
+        sync: false
+      - key: TTS_PROVIDER
+        value: groq

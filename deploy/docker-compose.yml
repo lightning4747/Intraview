@@ -1,0 +1,93 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: intraview
+      POSTGRES_PASSWORD: intraview_dev_password
+      POSTGRES_DB: intraview
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U intraview -d intraview"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    image: golang:1.26-alpine
+    working_dir: /src
+    volumes:
+      - ../apps/api:/src
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://intraview:intraview_dev_password@postgres:5432/intraview?sslmode=disable
+    command: >
+      sh -c "go run github.com/pressly/goose/v3/cmd/goose@v3.24.0
+      -dir internal/infrastructure/postgres/migrations up"
+    restart: "no"
+
+  api:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://intraview:intraview_dev_password@postgres:5432/intraview?sslmode=disable
+      DATABASE_DIRECT: "true"
+      INTERNAL_HMAC_SECRET: ${INTERNAL_HMAC_SECRET:-dev-internal-hmac-secret-change-me}
+      WORKER_URL: http://worker:8000
+      ALLOWED_ORIGINS: http://localhost:5173
+      COOKIE_SECURE: "false"
+      TURNSTILE_TEST_MODE: "true"
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      OTEL_SERVICE_NAME: intraview-api
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
+  worker:
+    build:
+      context: ../apps/worker
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      INTERNAL_HMAC_SECRET: ${INTERNAL_HMAC_SECRET:-dev-internal-hmac-secret-change-me}
+      API_BASE_URL: http://api:8080
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+
+  web:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ../apps/web:/app
+    depends_on:
+      - api
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_ORIGIN: http://localhost:8080
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+
+volumes:
+  pgdata:
