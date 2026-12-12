@@ -1,0 +1,232 @@
+.ooc-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(17, 17, 17, 0.55);
+}
+
+.ooc-card {
+  width: min(580px, calc(100% - 32px));
+  padding: 28px;
+  background: #FFFFFF;
+  border: 2px solid #111111;
+  border-radius: 22px;
+  box-shadow: 6px 6px 0 #111111;
+  font-family: var(--intraview-font-sans);
+  color: #111111;
+}
+
+.ooc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ooc-kicker {
+  font: 700 11.5px/1.2 var(--intraview-font-mono);
+  letter-spacing: 0.1em;
+  color: #55554F;
+  text-transform: uppercase;
+}
+
+.ooc-header__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ooc-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #FF4A1C;
+  color: #FFFFFF;
+  font: 700 12px/1 var(--intraview-font-mono);
+  letter-spacing: 0.05em;
+}
+
+.ooc-close {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #111111;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #111111;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ooc-close:hover {
+  background: #F1F1EC;
+}
+
+.ooc-copy {
+  margin-top: 20px;
+  text-align: center;
+}
+
+.ooc-title {
+  margin: 0;
+  font-family: var(--intraview-font-sans);
+  font-weight: 800;
+  font-size: clamp(30px, 5vw, 44px);
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  color: #111111;
+}
+
+.ooc-desc {
+  margin: 12px auto 0;
+  max-width: 490px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: #55554F;
+}
+
+.ooc-banner {
+  position: relative;
+  margin-top: 22px;
+  min-height: 188px;
+  padding: 24px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #FFD23F;
+  border: 2px solid #111111;
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.ooc-pixel-art {
+  width: 176px;
+  height: 106px;
+  display: block;
+}
+
+.ooc-battery {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.ooc-battery__label {
+  font: 700 11px/1 var(--intraview-font-mono);
+  letter-spacing: 0.04em;
+  color: #111111;
+}
+
+.ooc-meter-wrap {
+  margin-top: 22px;
+}
+
+.ooc-meter-label {
+  font: 700 12px/1.2 var(--intraview-font-mono);
+  letter-spacing: 0.06em;
+  color: #111111;
+}
+
+.ooc-meter {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 6px;
+}
+
+.ooc-meter__segment {
+  position: relative;
+  height: 18px;
+  border: 1.5px solid #111111;
+  border-radius: 4px;
+  background: #F1F1EC;
+  overflow: hidden;
+}
+
+.ooc-meter__segment--sliver::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: #FF4A1C;
+}
+
+.ooc-meter__segment--filled {
+  background: #FF4A1C;
+}
+
+.ooc-actions {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ooc-btn {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 2px solid #111111;
+  font: 600 15px/1 var(--intraview-font-sans);
+  cursor: pointer;
+  transition: transform 0.14s ease-out, box-shadow 0.14s ease-out;
+}
+
+.ooc-btn--secondary {
+  background: #FFFFFF;
+  color: #111111;
+}
+
+.ooc-btn--secondary:hover {
+  background: #F1F1EC;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #111111;
+}
+
+.ooc-btn--primary {
+  background: #111111;
+  color: #FFFFFF;
+  box-shadow: 4px 4px 0 #FF4A1C;
+}
+
+.ooc-btn--primary:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 #FF4A1C;
+}
+
+@media (max-width: 520px) {
+  .ooc-card {
+    width: calc(100% - 16px);
+    padding: 20px;
+  }
+
+  .ooc-battery {
+    right: 10px;
+    bottom: 8px;
+  }
+
+  .ooc-actions {
+    justify-content: stretch;
+  }
+
+  .ooc-btn {
+    flex: 1 1 auto;
+  }
+}

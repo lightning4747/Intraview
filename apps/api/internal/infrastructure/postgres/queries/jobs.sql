@@ -27,3 +27,19 @@ WHERE id = $1 AND status IN ('PENDING', 'PROCESSING');
 UPDATE jobs
 SET status = 'FAILED', error_message = $2, completed_at = now()
 WHERE id = $1 AND status IN ('PENDING', 'PROCESSING');
+
+-- name: GetLatestCompletedJobsByResume :many
+SELECT DISTINCT ON (action_type)
+    action_type, result_payload
+FROM jobs
+WHERE resume_id = $1 AND user_id = $2 AND status = 'COMPLETED' AND result_payload IS NOT NULL
+ORDER BY action_type, completed_at DESC NULLS LAST, created_at DESC;
+
+-- name: ListLatestCompletedJobsByUser :many
+SELECT DISTINCT ON (j.resume_id, j.action_type)
+    j.resume_id, j.action_type, j.result_payload
+FROM jobs j
+INNER JOIN resumes r ON r.id = j.resume_id
+WHERE j.user_id = $1 AND r.user_id = $1 AND r.expires_at > now()
+  AND j.status = 'COMPLETED' AND j.result_payload IS NOT NULL
+ORDER BY j.resume_id, j.action_type, j.completed_at DESC NULLS LAST, j.created_at DESC;

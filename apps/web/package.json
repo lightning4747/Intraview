@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "lint": "eslint src functions",
     "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
     "gen:api": "openapi-typescript http://localhost:8080/openapi.json -o src/api/schema.d.ts",
     "preview": "vite preview"
   },

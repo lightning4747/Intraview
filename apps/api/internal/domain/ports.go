@@ -28,6 +28,8 @@ type Resume struct {
 	ContentSHA256 string
 	CreatedAt     time.Time
 	ExpiresAt     time.Time
+	LatestRoast   []byte
+	LatestImprove []byte
 }
 
 type IdempotencyRecord struct {

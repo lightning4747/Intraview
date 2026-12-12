@@ -147,6 +147,80 @@ func (q *Queries) GetJobByIDInternal(ctx context.Context, id uuid.UUID) (Job, er
 	return i, err
 }
 
+const getLatestCompletedJobsByResume = `-- name: GetLatestCompletedJobsByResume :many
+SELECT DISTINCT ON (action_type)
+    action_type, result_payload
+FROM jobs
+WHERE resume_id = $1 AND user_id = $2 AND status = 'COMPLETED' AND result_payload IS NOT NULL
+ORDER BY action_type, completed_at DESC NULLS LAST, created_at DESC
+`
+
+type GetLatestCompletedJobsByResumeParams struct {
+	ResumeID uuid.UUID `json:"resume_id"`
+	UserID   uuid.UUID `json:"user_id"`
+}
+
+type GetLatestCompletedJobsByResumeRow struct {
+	ActionType    string `json:"action_type"`
+	ResultPayload []byte `json:"result_payload"`
+}
+
+func (q *Queries) GetLatestCompletedJobsByResume(ctx context.Context, arg GetLatestCompletedJobsByResumeParams) ([]GetLatestCompletedJobsByResumeRow, error) {
+	rows, err := q.db.Query(ctx, getLatestCompletedJobsByResume, arg.ResumeID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetLatestCompletedJobsByResumeRow{}
+	for rows.Next() {
+		var i GetLatestCompletedJobsByResumeRow
+		if err := rows.Scan(&i.ActionType, &i.ResultPayload); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLatestCompletedJobsByUser = `-- name: ListLatestCompletedJobsByUser :many
+SELECT DISTINCT ON (j.resume_id, j.action_type)
+    j.resume_id, j.action_type, j.result_payload
+FROM jobs j
+INNER JOIN resumes r ON r.id = j.resume_id
+WHERE j.user_id = $1 AND r.user_id = $1 AND r.expires_at > now()
+  AND j.status = 'COMPLETED' AND j.result_payload IS NOT NULL
+ORDER BY j.resume_id, j.action_type, j.completed_at DESC NULLS LAST, j.created_at DESC
+`
+
+type ListLatestCompletedJobsByUserRow struct {
+	ResumeID      uuid.UUID `json:"resume_id"`
+	ActionType    string    `json:"action_type"`
+	ResultPayload []byte    `json:"result_payload"`
+}
+
+func (q *Queries) ListLatestCompletedJobsByUser(ctx context.Context, userID uuid.UUID) ([]ListLatestCompletedJobsByUserRow, error) {
+	rows, err := q.db.Query(ctx, listLatestCompletedJobsByUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLatestCompletedJobsByUserRow{}
+	for rows.Next() {
+		var i ListLatestCompletedJobsByUserRow
+		if err := rows.Scan(&i.ResumeID, &i.ActionType, &i.ResultPayload); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setJobProcessing = `-- name: SetJobProcessing :execrows
 UPDATE jobs
 SET status = 'PROCESSING'

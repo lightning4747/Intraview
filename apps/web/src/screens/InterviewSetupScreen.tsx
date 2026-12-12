@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { apiClient, ApiError, newIdempotencyKey } from '../api/client';
 import type { ResumeDTO, UserDTO } from '../api/types';
 import DotGrid from '../components/DotGrid';
+import { CREDIT_COSTS, gateInterviewStart, hasSufficientCredits } from '../shared/credits';
 import intraviewAvatarIdle from '../assets/intraview-avatar-idle.gif';
 import './InterviewSetupScreen.css';
 
@@ -20,6 +21,7 @@ export interface InterviewSetupScreenProps {
   resume: ResumeDTO;
   onRefreshUser: () => void;
   start: (session: ActiveInterviewSession) => void;
+  onInsufficientCredits: (requiredCredits: number) => void;
 }
 
 const lengths = [
@@ -39,6 +41,7 @@ export default function InterviewSetupScreen({
   resume,
   onRefreshUser,
   start,
+  onInsufficientCredits,
 }: InterviewSetupScreenProps) {
   const [mic, setMic] = useState(false);
   const [micPending, setMicPending] = useState(false);
@@ -178,7 +181,8 @@ export default function InterviewSetupScreen({
   }
 
   async function begin() {
-    if (!mic || micPending || busy || user.creditBalance < 1) return;
+    if (!mic || micPending || busy) return;
+    if (!gateInterviewStart(user.creditBalance, onInsufficientCredits)) return;
     setBusy(true);
     setError('');
 
@@ -216,6 +220,7 @@ export default function InterviewSetupScreen({
         setError(err.detail);
         if (err.status === 402) {
           onRefreshUser();
+          onInsufficientCredits(CREDIT_COSTS.interview);
         }
       } else {
         setError(err instanceof Error ? err.message : 'Could not start interview.');
@@ -227,7 +232,7 @@ export default function InterviewSetupScreen({
 
   const chosenLen = lengths[lenIdx] ?? lengths[1];
   const chosenStyle = styles[styleIdx] ?? styles[1];
-  const canStart = user.creditBalance >= 1;
+  const canStart = hasSufficientCredits(user.creditBalance, CREDIT_COSTS.interview);
   const levelBars = Array.from({ length: 40 }, (_, i) => ({
     h: i < level * 40 ? 70 : 15,
     bg: i < level * 40 ? '#2B4CFF' : '#CFCFC7',
@@ -826,7 +831,7 @@ export default function InterviewSetupScreen({
                 <h2 id="setup-credits-heading">Interview credits</h2>
                 <span>{user.creditBalance} available</span>
               </div>
-              <p>Starting an interview reserves 1 credit.</p>
+              <p>Starting an interview reserves {CREDIT_COSTS.interview} credits.</p>
             </section>
 
             {error && (
@@ -838,15 +843,15 @@ export default function InterviewSetupScreen({
             <button
               type="button"
               className="intraview-inline-button setup-start"
-              disabled={busy || micPending || !mic || !canStart}
+              disabled={busy || micPending || !mic}
               onClick={begin}
             >
               {busy
                 ? 'Preparing your interview…'
-                : !canStart
-                  ? 'An interview credit is required'
-                  : !mic
-                    ? 'Allow your microphone to start'
+                : !mic
+                  ? 'Allow your microphone to start'
+                  : !canStart
+                    ? '3 credits required to start'
                     : 'Start interview'}
             </button>
 

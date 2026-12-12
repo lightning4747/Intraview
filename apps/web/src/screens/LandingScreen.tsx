@@ -1,8 +1,15 @@
-import { type ChangeEvent, type DragEvent, type MouseEvent, useState } from 'react';
+import { type ChangeEvent, type DragEvent, type KeyboardEvent, type MouseEvent, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { apiClient, ApiError } from '../api/client';
 import { useResumesQuery } from '../api/queries';
 import type { ActionType, ResumeDTO, UserDTO } from '../api/types';
+import {
+  gateHistoryAction,
+  gateLandingSubmit,
+  gateUploadDrop,
+  gateUploadInteraction,
+  requiredCreditsForAction,
+} from '../shared/credits';
 import DotGrid from '../components/DotGrid';
 import NeoMarquee from '../components/NeoMarquee';
 import landingHeroAccent from '../assets/landing-hero-accent.jpg';
@@ -28,6 +35,7 @@ export interface LandingScreenProps {
   openResume: (resume: ResumeDTO, mode: LandingMode) => void;
   onLogout: () => Promise<void>;
   onDeleteAccount: () => Promise<void>;
+  onInsufficientCredits: (requiredCredits: number) => void;
 }
 
 export default function LandingScreen({
@@ -37,6 +45,7 @@ export default function LandingScreen({
   openResume,
   onLogout,
   onDeleteAccount,
+  onInsufficientCredits,
 }: LandingScreenProps) {
   const [drag, setDrag] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -74,12 +83,18 @@ export default function LandingScreen({
 
   async function handleSubmit() {
     if (!file || !mode || busy) return;
+    if (!gateLandingSubmit(mode, user.creditBalance, onInsufficientCredits)) {
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const res = await apiClient.uploadResume(file);
       openResume(res.resume, mode);
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 402) {
+        onInsufficientCredits(requiredCreditsForAction(mode));
+      }
       setError(
         err instanceof ApiError
           ? err.detail
@@ -89,6 +104,19 @@ export default function LandingScreen({
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  function handleHistoryClick(item: ResumeDTO, actionMode: LandingMode) {
+    setHistoryOpen(false);
+    const resolution = gateHistoryAction(
+      item,
+      actionMode,
+      user.creditBalance,
+      onInsufficientCredits,
+    );
+    if (resolution.kind !== 'blocked') {
+      openResume(item, actionMode);
     }
   }
 
@@ -353,28 +381,19 @@ export default function LandingScreen({
                         <div className="intraview-actions" style={{ marginTop: '8px' }}>
                           <button
                             type="button"
-                            onClick={() => {
-                              setHistoryOpen(false);
-                              openResume(item, 'roast');
-                            }}
+                            onClick={() => handleHistoryClick(item, 'roast')}
                           >
                             Roast
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              setHistoryOpen(false);
-                              openResume(item, 'improve');
-                            }}
+                            onClick={() => handleHistoryClick(item, 'improve')}
                           >
                             Improve
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              setHistoryOpen(false);
-                              openResume(item, 'interview');
-                            }}
+                            onClick={() => handleHistoryClick(item, 'interview')}
                           >
                             Interview
                           </button>
@@ -576,6 +595,9 @@ export default function LandingScreen({
             htmlFor="resume-input"
             className="landing-dz"
             data-dragging={drag}
+            onClick={(e: MouseEvent<HTMLLabelElement>) => {
+              gateUploadInteraction(e, user.creditBalance, onInsufficientCredits);
+            }}
             onDragOver={(e: DragEvent<HTMLLabelElement>) => {
               e.preventDefault();
               if (!drag) setDrag(true);
@@ -589,6 +611,11 @@ export default function LandingScreen({
             }}
             onDrop={(e: DragEvent<HTMLLabelElement>) => {
               e.preventDefault();
+              if (
+                !gateUploadDrop(e, user.creditBalance, onInsufficientCredits, () => setDrag(false))
+              ) {
+                return;
+              }
               takeFile(e.dataTransfer?.files[0]);
             }}
             style={{
@@ -614,6 +641,14 @@ export default function LandingScreen({
               className="landing-sr"
               type="file"
               accept=".pdf,.docx"
+              onClick={(e: MouseEvent<HTMLInputElement>) => {
+                gateUploadInteraction(e, user.creditBalance, onInsufficientCredits);
+              }}
+              onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  gateUploadInteraction(e, user.creditBalance, onInsufficientCredits);
+                }
+              }}
               onChange={(e: ChangeEvent<HTMLInputElement>) => {
                 takeFile(e.target.files?.[0]);
                 e.target.value = '';
@@ -997,7 +1032,7 @@ export default function LandingScreen({
                         color: '#FFFFFF',
                       }}
                     >
-                      1 CREDIT
+                      3 CREDITS
                     </span>
                   </span>
                   <span style={{ fontSize: '18px', fontWeight: 500, letterSpacing: '-0.01em' }}>

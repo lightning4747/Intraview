@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { type MouseEvent, useState } from 'react';
 import type { ResumeDTO, RoastResult, SpiceLevel } from '../api/types';
 import DotGrid from '../components/DotGrid';
+import { gateImproveCtaClick, gateRoastSpiceChange } from '../shared/credits';
 import landingRoastAccent from '../assets/landing-roast-accent.png';
 import pendingRoastImg from '../assets/pending-roast.png';
 import './RoastScreen.css';
@@ -10,6 +11,8 @@ export interface RoastScreenProps {
   result: RoastResult;
   spiceLevel: SpiceLevel;
   onChangeSpice: (spice: SpiceLevel) => void;
+  creditBalance: number;
+  onInsufficientCredits: (requiredCredits: number) => void;
 }
 
 const spiceOptions: { id: SpiceLevel; label: string }[] = [
@@ -23,6 +26,8 @@ export default function RoastScreen({
   result,
   spiceLevel,
   onChangeSpice,
+  creditBalance,
+  onInsufficientCredits,
 }: RoastScreenProps) {
   const [copyStatus, setCopyStatus] = useState('');
 
@@ -230,7 +235,13 @@ export default function RoastScreen({
                   type="button"
                   aria-pressed={active}
                   onClick={() => {
-                    if (!active) onChangeSpice(opt.id);
+                    gateRoastSpiceChange(
+                      spiceLevel,
+                      opt.id,
+                      creditBalance,
+                      onChangeSpice,
+                      onInsufficientCredits,
+                    );
                   }}
                   style={{
                     height: '40px',
@@ -459,6 +470,9 @@ export default function RoastScreen({
             </button>
             <a
               href="#/improve"
+              onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                gateImproveCtaClick(event, resume, creditBalance, onInsufficientCredits);
+              }}
               style={{
                 display: 'flex',
                 alignItems: 'center',

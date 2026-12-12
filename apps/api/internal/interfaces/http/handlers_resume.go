@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -13,15 +14,24 @@ import (
 )
 
 type ResumeDTO struct {
-	ID            string    `json:"id"`
-	Title         string    `json:"title"`
-	ExtractedText string    `json:"extractedText"`
-	ContentSHA256 string    `json:"contentSha256"`
-	CreatedAt     time.Time `json:"createdAt"`
-	ExpiresAt     time.Time `json:"expiresAt"`
+	ID            string          `json:"id"`
+	Title         string          `json:"title"`
+	ExtractedText string          `json:"extractedText"`
+	ContentSHA256 string          `json:"contentSha256"`
+	CreatedAt     time.Time       `json:"createdAt"`
+	ExpiresAt     time.Time       `json:"expiresAt"`
+	LatestRoast   json.RawMessage `json:"latestRoast,omitempty"`
+	LatestImprove json.RawMessage `json:"latestImprove,omitempty"`
 }
 
 func toResumeDTO(r domain.Resume) ResumeDTO {
+	var latestRoast, latestImprove json.RawMessage
+	if len(r.LatestRoast) > 0 {
+		latestRoast = json.RawMessage(r.LatestRoast)
+	}
+	if len(r.LatestImprove) > 0 {
+		latestImprove = json.RawMessage(r.LatestImprove)
+	}
 	return ResumeDTO{
 		ID:            r.ID,
 		Title:         r.Title,
@@ -29,6 +39,8 @@ func toResumeDTO(r domain.Resume) ResumeDTO {
 		ContentSHA256: r.ContentSHA256,
 		CreatedAt:     r.CreatedAt,
 		ExpiresAt:     r.ExpiresAt,
+		LatestRoast:   latestRoast,
+		LatestImprove: latestImprove,
 	}
 }
 

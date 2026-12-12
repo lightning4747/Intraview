@@ -12,6 +12,8 @@ export interface ResumeDTO {
   contentSha256: string;
   createdAt: string;
   expiresAt: string;
+  latestRoast?: RoastResult;
+  latestImprove?: ImproveResult;
 }
 
 export type SpiceLevel = 'mild' | 'medium' | 'extra';

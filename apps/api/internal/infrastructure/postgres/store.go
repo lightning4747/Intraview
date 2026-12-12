@@ -237,7 +237,23 @@ func (s *Store) GetResumeByID(ctx context.Context, resumeID, userID string) (dom
 		}
 		return domain.Resume{}, err
 	}
-	return mapResume(row), nil
+	res := mapResume(row)
+	jobRows, err := s.q.GetLatestCompletedJobsByResume(ctx, gen.GetLatestCompletedJobsByResumeParams{
+		ResumeID: rid,
+		UserID:   uid,
+	})
+	if err != nil {
+		return domain.Resume{}, err
+	}
+	for _, j := range jobRows {
+		switch domain.ActionType(j.ActionType) {
+		case domain.ActionRoast:
+			res.LatestRoast = j.ResultPayload
+		case domain.ActionImprove:
+			res.LatestImprove = j.ResultPayload
+		}
+	}
+	return res, nil
 }
 
 func (s *Store) ListResumesByUser(ctx context.Context, userID string) ([]domain.Resume, error) {
@@ -252,6 +268,35 @@ func (s *Store) ListResumesByUser(ctx context.Context, userID string) ([]domain.
 	out := make([]domain.Resume, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, mapResume(r))
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	jobRows, err := s.q.ListLatestCompletedJobsByUser(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	type latestPayloads struct {
+		roast   []byte
+		improve []byte
+	}
+	byResume := make(map[string]latestPayloads, len(out))
+	for _, j := range jobRows {
+		rid := j.ResumeID.String()
+		p := byResume[rid]
+		switch domain.ActionType(j.ActionType) {
+		case domain.ActionRoast:
+			p.roast = j.ResultPayload
+		case domain.ActionImprove:
+			p.improve = j.ResultPayload
+		}
+		byResume[rid] = p
+	}
+	for i := range out {
+		if p, ok := byResume[out[i].ID]; ok {
+			out[i].LatestRoast = p.roast
+			out[i].LatestImprove = p.improve
+		}
 	}
 	return out, nil
 }
