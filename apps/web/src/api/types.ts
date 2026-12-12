@@ -16,7 +16,6 @@ export interface ResumeDTO {
   latestImprove?: ImproveResult;
 }
 
-export type SpiceLevel = 'mild' | 'medium' | 'extra';
 export type ActionType = 'roast' | 'improve';
 export type JobStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
 
@@ -27,7 +26,6 @@ export interface RoastPoint {
 }
 
 export interface RoastResult {
-  spiceLevel: string;
   verdict: string;
   burnScore: number;
   roasts: RoastPoint[];

@@ -2,7 +2,10 @@ version: "2"
 sql:
   - engine: "postgresql"
     queries: "internal/infrastructure/postgres/queries"
-    schema: "internal/infrastructure/postgres/migrations/00001_init_schema.sql"
+    schema:
+      - "internal/infrastructure/postgres/migrations/00001_init_schema.sql"
+      - "internal/infrastructure/postgres/migrations/00003_jobs_latest_index.sql"
+      - "internal/infrastructure/postgres/migrations/00004_users_soft_delete.sql"
     gen:
       go:
         package: "gen"

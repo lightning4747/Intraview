@@ -11,6 +11,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const anonymizeCreditLedgerByUser = `-- name: AnonymizeCreditLedgerByUser :exec
+UPDATE credit_ledger
+SET user_id = NULL
+WHERE user_id = $1
+`
+
+func (q *Queries) AnonymizeCreditLedgerByUser(ctx context.Context, userID uuid.NullUUID) error {
+	_, err := q.db.Exec(ctx, anonymizeCreditLedgerByUser, userID)
+	return err
+}
+
 const insertCreditLedger = `-- name: InsertCreditLedger :one
 INSERT INTO credit_ledger (id, user_id, delta, kind, reference_id, note)
 VALUES ($1, $2, $3, $4, $5, $6)

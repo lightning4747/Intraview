@@ -9,7 +9,6 @@ import type {
   InterviewDTO,
   ResumeDTO,
   RoastResult,
-  SpiceLevel,
   UserDTO,
 } from './api/types';
 import OutOfCreditsModal from './components/OutOfCreditsModal';
@@ -62,19 +61,6 @@ function fromSession<T>(key: string): T | null {
   } catch {
     return null;
   }
-}
-
-function initialSpiceLevel(
-  stored: RoastResult | ImproveResult | null,
-  kind: ActionType,
-): SpiceLevel {
-  if (kind === 'roast' && stored && 'spiceLevel' in stored) {
-    const spice = stored.spiceLevel;
-    if (spice === 'mild' || spice === 'medium' || spice === 'extra') {
-      return spice;
-    }
-  }
-  return 'medium';
 }
 
 function Notice({
@@ -151,10 +137,6 @@ function JobRunner({
   onRunStateChange: (routeKey: string, active: boolean) => void;
 }) {
   const storedResult = getStoredResumeResult(resume, kind);
-  const [spiceLevel, setSpiceLevel] = useState<SpiceLevel>(() =>
-    initialSpiceLevel(storedResult, kind),
-  );
-  const [forceRun, setForceRun] = useState(false);
   const [enqueuing, setEnqueuing] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [enqueueError, setEnqueueError] = useState('');
@@ -164,19 +146,19 @@ function JobRunner({
   creditBalanceRef.current = creditBalance;
   const reportedJobIdRef = useRef<string | null>(null);
 
-  // Preserve the same Idempotency-Key across retries of the same (resume, kind, spiceLevel) action.
+  // Preserve the same Idempotency-Key across retries of the same (resume, kind) action.
   const idempotencyKeyRef = useRef<{ signature: string; key: string }>({
     signature: '',
     key: '',
   });
 
-  const signature = `${resume.id}:${kind}:${kind === 'roast' ? spiceLevel : ''}`;
+  const signature = `${resume.id}:${kind}`;
   if (idempotencyKeyRef.current.signature !== signature) {
     idempotencyKeyRef.current = { signature, key: newIdempotencyKey() };
   }
 
   useEffect(() => {
-    if (!forceRun && storedResult) {
+    if (storedResult) {
       return;
     }
 
@@ -184,12 +166,7 @@ function JobRunner({
     if (!hasSufficientCredits(creditBalanceRef.current, required)) {
       onRunStateChange(routeKey, false);
       onInsufficientCredits(required);
-      if (forceRun) {
-        setForceRun(false);
-        setSpiceLevel(initialSpiceLevel(storedResult, kind));
-      } else {
-        window.location.hash = '#/';
-      }
+      window.location.hash = '#/';
       return;
     }
 
@@ -202,7 +179,7 @@ function JobRunner({
     const key = idempotencyKeyRef.current.key;
     const promise =
       kind === 'roast'
-        ? apiClient.enqueueRoast(resume.id, spiceLevel, key, controller.signal)
+        ? apiClient.enqueueRoast(resume.id, key, controller.signal)
         : apiClient.enqueueImprove(resume.id, key, controller.signal);
 
     promise
@@ -221,12 +198,7 @@ function JobRunner({
             onRunStateChange(routeKey, false);
             onRefreshUser();
             onInsufficientCredits(required);
-            if (forceRun) {
-              setForceRun(false);
-              setSpiceLevel(initialSpiceLevel(storedResult, kind));
-            } else {
-              window.location.hash = '#/';
-            }
+            window.location.hash = '#/';
             return;
           }
           setEnqueueError(err.detail);
@@ -240,9 +212,7 @@ function JobRunner({
     routeKey,
     resume.id,
     kind,
-    spiceLevel,
     attempt,
-    forceRun,
     storedResult,
     onRefreshUser,
     onInsufficientCredits,
@@ -263,7 +233,6 @@ function JobRunner({
     ) {
       reportedJobIdRef.current = job.id;
       onResultLoaded(resume.id, kind, job.resultPayload);
-      setForceRun(false);
     }
   }, [
     job?.id,
@@ -289,11 +258,8 @@ function JobRunner({
   }, [job?.status, signature]);
 
   const activeResult =
-    !forceRun && storedResult
-      ? storedResult
-      : job?.status === 'COMPLETED' && job.resultPayload
-        ? job.resultPayload
-        : null;
+    storedResult ??
+    (job?.status === 'COMPLETED' && job.resultPayload ? job.resultPayload : null);
 
   if (!activeResult) {
     const hasStartedRun = enqueuing || jobId !== null || Boolean(errorMessage);
@@ -316,11 +282,6 @@ function JobRunner({
         <RoastScreen
           resume={resume}
           result={activeResult as RoastResult}
-          spiceLevel={spiceLevel}
-          onChangeSpice={(nextSpice) => {
-            setForceRun(true);
-            setSpiceLevel(nextSpice);
-          }}
           creditBalance={creditBalance}
           onInsufficientCredits={onInsufficientCredits}
         />

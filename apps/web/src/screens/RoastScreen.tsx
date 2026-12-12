@@ -1,7 +1,7 @@
 import { type MouseEvent, useState } from 'react';
-import type { ResumeDTO, RoastResult, SpiceLevel } from '../api/types';
+import type { ResumeDTO, RoastResult } from '../api/types';
 import DotGrid from '../components/DotGrid';
-import { gateImproveCtaClick, gateRoastSpiceChange } from '../shared/credits';
+import { gateImproveCtaClick } from '../shared/credits';
 import landingRoastAccent from '../assets/landing-roast-accent.png';
 import pendingRoastImg from '../assets/pending-roast.png';
 import './RoastScreen.css';
@@ -9,23 +9,13 @@ import './RoastScreen.css';
 export interface RoastScreenProps {
   resume: ResumeDTO;
   result: RoastResult;
-  spiceLevel: SpiceLevel;
-  onChangeSpice: (spice: SpiceLevel) => void;
   creditBalance: number;
   onInsufficientCredits: (requiredCredits: number) => void;
 }
 
-const spiceOptions: { id: SpiceLevel; label: string }[] = [
-  { id: 'mild', label: 'Mild' },
-  { id: 'medium', label: 'Medium' },
-  { id: 'extra', label: 'Extra' },
-];
-
 export default function RoastScreen({
   resume,
   result,
-  spiceLevel,
-  onChangeSpice,
   creditBalance,
   onInsufficientCredits,
 }: RoastScreenProps) {
@@ -221,44 +211,6 @@ export default function RoastScreen({
               Honest, a little mean, and entirely about the page — not you.
             </p>
           </div>
-
-          <div
-            role="group"
-            aria-label="Spice level"
-            style={{ display: 'flex', gap: '6px', background: '#EDEDE7', padding: '4px', borderRadius: '12px', border: '2px solid #111111' }}
-          >
-            {spiceOptions.map((opt) => {
-              const active = spiceLevel === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    gateRoastSpiceChange(
-                      spiceLevel,
-                      opt.id,
-                      creditBalance,
-                      onChangeSpice,
-                      onInsufficientCredits,
-                    );
-                  }}
-                  style={{
-                    height: '40px',
-                    padding: '0 14px',
-                    borderRadius: '8px',
-                    border: '0',
-                    cursor: 'pointer',
-                    font: "600 14px 'Archivo', sans-serif",
-                    background: active ? '#FF4A1C' : 'transparent',
-                    color: active ? '#FFFFFF' : '#111111',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
         </section>
 
         <section
@@ -363,15 +315,6 @@ export default function RoastScreen({
                   }}
                 >
                   {b.section}
-                </span>
-                <span
-                  style={{
-                    font: "700 12px 'JetBrains Mono', monospace",
-                    color: '#D93A0E',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {result.spiceLevel || spiceLevel}
                 </span>
               </div>
               {b.quote && (

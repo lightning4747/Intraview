@@ -18,3 +18,7 @@ LIMIT 50;
 -- name: DeleteExpiredResumes :execrows
 DELETE FROM resumes
 WHERE expires_at <= now();
+
+-- name: DeleteResumesByUser :exec
+DELETE FROM resumes
+WHERE user_id = $1;

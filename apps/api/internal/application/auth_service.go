@@ -5,9 +5,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
-	"net/mail"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -45,15 +44,6 @@ type AuthResult struct {
 	ExpiresAt    time.Time
 }
 
-func normalizeEmail(raw string) (string, error) {
-	trimmed := strings.ToLower(strings.TrimSpace(raw))
-	addr, err := mail.ParseAddress(trimmed)
-	if err != nil || addr.Address != trimmed {
-		return "", fmt.Errorf("%w: invalid email address", domain.ErrValidation)
-	}
-	return trimmed, nil
-}
-
 func HashSessionToken(rawToken string) []byte {
 	sum := sha256.Sum256([]byte(rawToken))
 	return sum[:]
@@ -75,9 +65,12 @@ func (s *AuthService) Register(ctx context.Context, email, password, turnstileTo
 	if !s.limiter.Allow("reg:ip:"+remoteIP, 3, time.Hour) {
 		return AuthResult{}, domain.ErrRateLimited
 	}
-	normEmail, err := normalizeEmail(email)
+	normEmail, err := domain.NormalizeEmail(email)
 	if err != nil {
 		return AuthResult{}, err
+	}
+	if !s.limiter.Allow("reg:email:"+normEmail, 3, time.Hour) {
+		return AuthResult{}, domain.ErrRateLimited
 	}
 	if domain.IsDisposableEmail(normEmail) {
 		return AuthResult{}, domain.ErrDisposableEmail
@@ -94,20 +87,15 @@ func (s *AuthService) Register(ctx context.Context, email, password, turnstileTo
 		return AuthResult{}, err
 	}
 
-	userID := uuid.NewString()
-	var createdUser domain.User
-	err = s.store.WithinTx(ctx, func(tx domain.Tx) error {
-		if _, err := tx.IncrementDailyUsageIfUnderCap(ctx, "signup", s.cfg.DailyCaps.Signups); err != nil {
-			return err
-		}
+	createFreshUser := func(tx domain.Tx) (domain.User, error) {
 		u, err := tx.CreateUser(ctx, domain.User{
-			ID:            userID,
+			ID:            uuid.NewString(),
 			Email:         normEmail,
 			PasswordHash:  hash,
 			CreditBalance: domain.StartingCredits,
 		})
 		if err != nil {
-			return err
+			return domain.User{}, err
 		}
 		if _, err := tx.InsertCreditLedger(
 			ctx,
@@ -118,10 +106,38 @@ func (s *AuthService) Register(ctx context.Context, email, password, turnstileTo
 			u.ID,
 			"initial signup grant",
 		); err != nil {
+			return domain.User{}, err
+		}
+		return u, nil
+	}
+
+	var createdUser domain.User
+	err = s.store.WithinTx(ctx, func(tx domain.Tx) error {
+		if _, err := tx.IncrementDailyUsageIfUnderCap(ctx, "signup", s.cfg.DailyCaps.Signups); err != nil {
 			return err
 		}
-		createdUser = u
-		return nil
+
+		existing, err := tx.GetUserByEmailIncludingDeletedForUpdate(ctx, normEmail)
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			createdUser, err = createFreshUser(tx)
+			return err
+		case err != nil:
+			return err
+		case existing.DeletedAt == nil:
+			return domain.ErrEmailTaken
+		case !existing.DeletedAt.Before(time.Now().UTC().Add(-30 * 24 * time.Hour)):
+			// Soft-deleted within the 30-day retention window: restore with 0 credits and no grant row.
+			createdUser, err = tx.RestoreSoftDeletedUser(ctx, existing.ID, hash)
+			return err
+		default:
+			// Soft-deleted more than 30 days ago (daily cleanup hasn't swept yet): hard-delete and grant fresh credits.
+			if err := tx.HardDeleteUser(ctx, existing.ID); err != nil {
+				return err
+			}
+			createdUser, err = createFreshUser(tx)
+			return err
+		}
 	})
 	if err != nil {
 		return AuthResult{}, err
@@ -134,7 +150,7 @@ func (s *AuthService) Login(ctx context.Context, email, password, turnstileToken
 	if !s.limiter.Allow("login:ip:"+remoteIP, 10, 10*time.Minute) {
 		return AuthResult{}, domain.ErrRateLimited
 	}
-	normEmail, err := normalizeEmail(email)
+	normEmail, err := domain.NormalizeEmail(email)
 	if err != nil {
 		return AuthResult{}, domain.ErrInvalidCredentials
 	}

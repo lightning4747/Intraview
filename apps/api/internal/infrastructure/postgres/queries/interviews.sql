@@ -62,3 +62,7 @@ UPDATE interviews
 SET status = 'ABANDONED_DISCONNECT'
 WHERE id = $1 AND status = 'FINALIZING'
 RETURNING id, user_id, resume_id, livekit_room_name, status, transcript, evaluation_scores, answer_count, duration_seconds, live_at, created_at, ended_at;
+
+-- name: DeleteInterviewsByUser :exec
+DELETE FROM interviews
+WHERE user_id = $1;

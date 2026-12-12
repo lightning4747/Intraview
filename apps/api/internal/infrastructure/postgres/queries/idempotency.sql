@@ -17,3 +17,7 @@ WHERE user_id = $1 AND key = $2;
 -- name: DeleteExpiredIdempotencyKeys :execrows
 DELETE FROM idempotency_keys
 WHERE created_at < $1;
+
+-- name: DeleteIdempotencyKeysByUser :exec
+DELETE FROM idempotency_keys
+WHERE user_id = $1;

@@ -80,7 +80,11 @@ func run(logger *slog.Logger) error {
 
 	store := postgres.NewStore(pool)
 
-	llmClient := llm.NewClient(llm.Config{
+	nonVoiceLLMClient := llm.NewNonVoiceClient(llm.Config{
+		OpenRouterAPIKey: os.Getenv("OPENROUTER_API_KEY"),
+		OpenRouterModel:  os.Getenv("OPENROUTER_MODEL"),
+	}, logger)
+	voiceLLMClient := llm.NewClient(llm.Config{
 		OpenRouterAPIKey: os.Getenv("OPENROUTER_API_KEY"),
 		OpenRouterModel:  os.Getenv("OPENROUTER_MODEL"),
 		GroqAPIKey:       os.Getenv("GROQ_API_KEY"),
@@ -110,7 +114,7 @@ func run(logger *slog.Logger) error {
 
 	appCfg := loadAppConfig()
 
-	workers := queue.RegisterWorkers(store, store.Queries(), llmClient, logger)
+	workers := queue.RegisterWorkers(store, store.Queries(), nonVoiceLLMClient, voiceLLMClient, logger)
 	directDB := envBool("DATABASE_DIRECT", true)
 	riverClient, err := queue.NewRiverClient(ctx, pool, directDB, workers, logger)
 	if err != nil {
@@ -125,7 +129,7 @@ func run(logger *slog.Logger) error {
 	authSvc := application.NewAuthService(store, hasher, turnstileClient, limiter, appCfg)
 	resumeSvc := application.NewResumeService(store, workerClient, appCfg)
 	jobSvc := application.NewJobService(store, appCfg)
-	interviewSvc := application.NewInterviewService(store, lkClient, workerClient, llmClient, appCfg)
+	interviewSvc := application.NewInterviewService(store, lkClient, workerClient, voiceLLMClient, appCfg)
 
 	var draining atomic.Bool
 

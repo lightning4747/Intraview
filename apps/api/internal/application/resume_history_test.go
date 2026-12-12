@@ -34,7 +34,7 @@ func TestResumeService_PreservesLatestRoastAndImprove(t *testing.T) {
 	svc := application.NewResumeService(store, nil, application.DefaultConfig())
 	ctx := context.Background()
 
-	roastPayload := []byte(`{"spiceLevel":"extra","verdict":"Too vague","burnScore":8,"roasts":[{"section":"Summary","quote":"Driven","critique":"Cliché"}],"closingNote":"Add metrics."}`)
+	roastPayload := []byte(`{"verdict":"Too vague","burnScore":8,"roasts":[{"section":"Summary","quote":"Driven","critique":"Cliché"}],"closingNote":"Add metrics."}`)
 	improvePayload := []byte(`{"summary":"Sharper action verbs","suggestions":[{"section":"Experience","reason":"Impact","before":"Did work","after":"Shipped X reducing latency 40%"}]}`)
 	now := time.Now().UTC()
 

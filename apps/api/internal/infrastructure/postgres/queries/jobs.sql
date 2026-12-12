@@ -43,3 +43,7 @@ INNER JOIN resumes r ON r.id = j.resume_id
 WHERE j.user_id = $1 AND r.user_id = $1 AND r.expires_at > now()
   AND j.status = 'COMPLETED' AND j.result_payload IS NOT NULL
 ORDER BY j.resume_id, j.action_type, j.completed_at DESC NULLS LAST, j.created_at DESC;
+
+-- name: DeleteJobsByUser :exec
+DELETE FROM jobs
+WHERE user_id = $1;

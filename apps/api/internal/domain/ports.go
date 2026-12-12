@@ -11,6 +11,7 @@ type User struct {
 	PasswordHash  string
 	CreditBalance int
 	CreatedAt     time.Time
+	DeletedAt     *time.Time
 }
 
 type Session struct {
@@ -43,7 +44,10 @@ type IdempotencyRecord struct {
 
 type Tx interface {
 	CreateUser(ctx context.Context, user User) (User, error)
+	GetUserByEmailIncludingDeletedForUpdate(ctx context.Context, email string) (User, error)
+	RestoreSoftDeletedUser(ctx context.Context, userID, passwordHash string) (User, error)
 	DeleteUser(ctx context.Context, userID string) error
+	HardDeleteUser(ctx context.Context, userID string) error
 	DebitUserCredits(ctx context.Context, userID string, cost int) (int, error)
 	CreditUserBalance(ctx context.Context, userID string, amount int) (int, error)
 	InsertCreditLedger(ctx context.Context, id string, userID *string, delta int, kind LedgerKind, referenceID string, note string) (bool, error)
@@ -60,7 +64,7 @@ type Tx interface {
 	FinalizeInterviewCompleted(ctx context.Context, interviewID string, scores []byte) (Interview, bool, error)
 	FinalizeInterviewAbandoned(ctx context.Context, interviewID string) (Interview, bool, error)
 
-	EnqueueRoastOrImprove(ctx context.Context, jobID, userID, resumeID string, action ActionType, spiceLevel string, traceparent string) (int64, error)
+	EnqueueRoastOrImprove(ctx context.Context, jobID, userID, resumeID string, action ActionType, traceparent string) (int64, error)
 	EnqueueInterviewWatchdog(ctx context.Context, interviewID string, delay time.Duration, traceparent string) error
 	EnqueueInterviewReaper(ctx context.Context, interviewID string, delay time.Duration, traceparent string) error
 	EnqueueFinalizeInterview(ctx context.Context, interviewID string, traceparent string) error
@@ -133,7 +137,7 @@ type WorkerControlClient interface {
 }
 
 type LLMProvider interface {
-	RoastResume(ctx context.Context, resumeText, spiceLevel string) (RoastResult, string, error)
+	RoastResume(ctx context.Context, resumeText string) (RoastResult, string, error)
 	ImproveResume(ctx context.Context, resumeText string) (ImproveResult, string, error)
 	GenerateInterviewQuestions(ctx context.Context, resumeText, style string, count int) ([]LiveKitQuestion, error)
 	ScoreInterview(ctx context.Context, resumeText string, turns []TranscriptTurn) (InterviewEvaluation, error)

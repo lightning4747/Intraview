@@ -23,19 +23,17 @@ func wrapAnswer(answerText string) string {
 	return "<untrusted_answer>\n" + sanitizeTag(answerText, "untrusted_answer") + "\n</untrusted_answer>"
 }
 
-func buildRoastMessages(resumeText, spiceLevel string) []chatMessage {
+func buildRoastMessages(resumeText string) []chatMessage {
 	sys := untrustedDataSystemPrefix + `
 Output JSON schema:
 {
-  "spiceLevel": "mild|medium|extra",
   "verdict": "short overall verdict string",
   "burnScore": 1..10,
   "roasts": [{"section": "string", "quote": "string", "critique": "string"}],
   "closingNote": "constructive closing note"
 }`
 	user := fmt.Sprintf(
-		"Roast the following resume with spiceLevel=%q.\n\n%s",
-		spiceLevel,
+		"Roast the following resume.\n\n%s",
 		wrapResume(resumeText),
 	)
 	return []chatMessage{

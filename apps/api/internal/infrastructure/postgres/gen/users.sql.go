@@ -14,7 +14,7 @@ import (
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, email, password_hash, credit_balance)
 VALUES ($1, $2, $3, $4)
-RETURNING id, email, password_hash, credit_balance, created_at
+RETURNING id, email, password_hash, credit_balance, created_at, deleted_at
 `
 
 type CreateUserParams struct {
@@ -38,6 +38,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.PasswordHash,
 		&i.CreditBalance,
 		&i.CreatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -45,7 +46,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 const creditUserBalance = `-- name: CreditUserBalance :one
 UPDATE users
 SET credit_balance = credit_balance + $2
-WHERE id = $1
+WHERE id = $1 AND deleted_at IS NULL
 RETURNING credit_balance
 `
 
@@ -64,7 +65,7 @@ func (q *Queries) CreditUserBalance(ctx context.Context, arg CreditUserBalancePa
 const debitUserCredits = `-- name: DebitUserCredits :one
 UPDATE users
 SET credit_balance = credit_balance - $2
-WHERE id = $1 AND credit_balance >= $2
+WHERE id = $1 AND credit_balance >= $2 AND deleted_at IS NULL
 RETURNING credit_balance
 `
 
@@ -80,20 +81,10 @@ func (q *Queries) DebitUserCredits(ctx context.Context, arg DebitUserCreditsPara
 	return credit_balance, err
 }
 
-const deleteUser = `-- name: DeleteUser :exec
-DELETE FROM users
-WHERE id = $1
-`
-
-func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteUser, id)
-	return err
-}
-
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, credit_balance, created_at
+SELECT id, email, password_hash, credit_balance, created_at, deleted_at
 FROM users
-WHERE email = $1
+WHERE email = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -105,14 +96,36 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.PasswordHash,
 		&i.CreditBalance,
 		&i.CreatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const getUserByEmailIncludingDeletedForUpdate = `-- name: GetUserByEmailIncludingDeletedForUpdate :one
+SELECT id, email, password_hash, credit_balance, created_at, deleted_at
+FROM users
+WHERE email = $1
+FOR UPDATE
+`
+
+func (q *Queries) GetUserByEmailIncludingDeletedForUpdate(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByEmailIncludingDeletedForUpdate, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.CreditBalance,
+		&i.CreatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, credit_balance, created_at
+SELECT id, email, password_hash, credit_balance, created_at, deleted_at
 FROM users
-WHERE id = $1
+WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -124,6 +137,68 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.PasswordHash,
 		&i.CreditBalance,
 		&i.CreatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
+}
+
+const hardDeleteExpiredUsers = `-- name: HardDeleteExpiredUsers :execrows
+DELETE FROM users
+WHERE deleted_at IS NOT NULL
+  AND deleted_at < now() - interval '30 days'
+`
+
+func (q *Queries) HardDeleteExpiredUsers(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, hardDeleteExpiredUsers)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const hardDeleteUser = `-- name: HardDeleteUser :exec
+DELETE FROM users
+WHERE id = $1
+`
+
+func (q *Queries) HardDeleteUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, hardDeleteUser, id)
+	return err
+}
+
+const restoreSoftDeletedUser = `-- name: RestoreSoftDeletedUser :one
+UPDATE users
+SET deleted_at = NULL, password_hash = $2, credit_balance = 0
+WHERE id = $1 AND deleted_at IS NOT NULL
+RETURNING id, email, password_hash, credit_balance, created_at, deleted_at
+`
+
+type RestoreSoftDeletedUserParams struct {
+	ID           uuid.UUID `json:"id"`
+	PasswordHash string    `json:"password_hash"`
+}
+
+func (q *Queries) RestoreSoftDeletedUser(ctx context.Context, arg RestoreSoftDeletedUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, restoreSoftDeletedUser, arg.ID, arg.PasswordHash)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.CreditBalance,
+		&i.CreatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const softDeleteUser = `-- name: SoftDeleteUser :exec
+UPDATE users
+SET deleted_at = now(), credit_balance = 0, password_hash = ''
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) SoftDeleteUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, softDeleteUser, id)
+	return err
 }

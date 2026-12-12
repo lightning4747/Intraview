@@ -34,10 +34,10 @@ func TestStore_LatestCompletedRoastAndImprovePersistence(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	mildRoast := []byte(`{"spiceLevel":"mild","verdict":"Older mild roast","burnScore":3,"roasts":[{"section":"Summary","quote":"Hard worker","critique":"Generic"}],"closingNote":"Be specific."}`)
-	extraRoast := []byte(`{"spiceLevel":"extra","verdict":"Latest extra roast","burnScore":9,"roasts":[{"section":"Experience","quote":"Built stuff","critique":"Zero numbers"}],"closingNote":"Measure impact."}`)
+	olderRoast := []byte(`{"verdict":"Older roast","burnScore":3,"roasts":[{"section":"Summary","quote":"Hard worker","critique":"Generic"}],"closingNote":"Be specific."}`)
+	latestRoast := []byte(`{"verdict":"Latest roast","burnScore":9,"roasts":[{"section":"Experience","quote":"Built stuff","critique":"Zero numbers"}],"closingNote":"Measure impact."}`)
 	improvePayload := []byte(`{"summary":"Tightened bullets","suggestions":[{"section":"Experience","reason":"Impact","before":"Built stuff","after":"Built payment service handling 2k RPS"}]}`)
-	otherUserRoast := []byte(`{"spiceLevel":"medium","verdict":"Other user roast","burnScore":5,"roasts":[{"section":"Skills","quote":"Go","critique":"List projects"}],"closingNote":"Show usage."}`)
+	otherUserRoast := []byte(`{"verdict":"Other user roast","burnScore":5,"roasts":[{"section":"Skills","quote":"Go","critique":"List projects"}],"closingNote":"Show usage."}`)
 
 	now := time.Now().UTC()
 	insertJob := func(id, userID, resumeID uuid.UUID, action, status string, payload []byte, createdAt time.Time, completedAt *time.Time) {
@@ -54,9 +54,9 @@ func TestStore_LatestCompletedRoastAndImprovePersistence(t *testing.T) {
 	tLatest := now.Add(-2 * time.Minute)
 	tImprove := now.Add(-1 * time.Minute)
 
-	// Earlier COMPLETED mild roast, then newer COMPLETED extra roast, then later FAILED & PENDING jobs.
-	insertJob(uuid.New(), uid1, rid1, "roast", "COMPLETED", mildRoast, now.Add(-4*time.Minute), &tOlder)
-	insertJob(uuid.New(), uid1, rid1, "roast", "COMPLETED", extraRoast, now.Add(-3*time.Minute), &tLatest)
+	// Earlier COMPLETED roast, then newer COMPLETED roast, then later FAILED & PENDING jobs.
+	insertJob(uuid.New(), uid1, rid1, "roast", "COMPLETED", olderRoast, now.Add(-4*time.Minute), &tOlder)
+	insertJob(uuid.New(), uid1, rid1, "roast", "COMPLETED", latestRoast, now.Add(-3*time.Minute), &tLatest)
 	insertJob(uuid.New(), uid1, rid1, "roast", "FAILED", nil, now.Add(-30*time.Second), &now)
 	insertJob(uuid.New(), uid1, rid1, "roast", "PENDING", nil, now, nil)
 
@@ -69,7 +69,7 @@ func TestStore_LatestCompletedRoastAndImprovePersistence(t *testing.T) {
 	// 1. GetResumeByID returns the latest COMPLETED roast and improve payloads.
 	got, err := store.GetResumeByID(ctx, rid1.String(), uid1.String())
 	require.NoError(t, err)
-	require.JSONEq(t, string(extraRoast), string(got.LatestRoast))
+	require.JSONEq(t, string(latestRoast), string(got.LatestRoast))
 	require.JSONEq(t, string(improvePayload), string(got.LatestImprove))
 
 	// 2. GetResumeByID for user 1's other resume has empty LatestRoast and LatestImprove.
@@ -91,7 +91,7 @@ func TestStore_LatestCompletedRoastAndImprovePersistence(t *testing.T) {
 	for _, r := range list {
 		byID[r.ID] = r
 	}
-	require.JSONEq(t, string(extraRoast), string(byID[rid1.String()].LatestRoast))
+	require.JSONEq(t, string(latestRoast), string(byID[rid1.String()].LatestRoast))
 	require.JSONEq(t, string(improvePayload), string(byID[rid1.String()].LatestImprove))
 	require.Empty(t, byID[rid1Other.String()].LatestRoast)
 	require.Empty(t, byID[rid1Other.String()].LatestImprove)
@@ -109,18 +109,18 @@ func TestStore_LatestCompletedRoastAndImprovePersistence(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	nullCompletedRoast := []byte(`{"spiceLevel":"mild","verdict":"Null completed_at","burnScore":2,"roasts":[],"closingNote":""}`)
+	nullCompletedRoast := []byte(`{"verdict":"Null completed_at","burnScore":2,"roasts":[],"closingNote":""}`)
 	tiedEarlierImprove := []byte(`{"summary":"Earlier created","suggestions":[]}`)
 	tiedNewerImprove := []byte(`{"summary":"Newer created","suggestions":[]}`)
 
 	tSame := now.Add(-1 * time.Minute)
 	insertJob(uuid.New(), uid1, rid1Edge, "roast", "COMPLETED", nullCompletedRoast, now, nil)
-	insertJob(uuid.New(), uid1, rid1Edge, "roast", "COMPLETED", extraRoast, now.Add(-5*time.Minute), &tOlder)
+	insertJob(uuid.New(), uid1, rid1Edge, "roast", "COMPLETED", latestRoast, now.Add(-5*time.Minute), &tOlder)
 	insertJob(uuid.New(), uid1, rid1Edge, "improve", "COMPLETED", tiedEarlierImprove, now.Add(-3*time.Minute), &tSame)
 	insertJob(uuid.New(), uid1, rid1Edge, "improve", "COMPLETED", tiedNewerImprove, now.Add(-2*time.Minute), &tSame)
 
 	edgeGot, err := store.GetResumeByID(ctx, rid1Edge.String(), uid1.String())
 	require.NoError(t, err)
-	require.JSONEq(t, string(extraRoast), string(edgeGot.LatestRoast))
+	require.JSONEq(t, string(latestRoast), string(edgeGot.LatestRoast))
 	require.JSONEq(t, string(tiedNewerImprove), string(edgeGot.LatestImprove))
 }

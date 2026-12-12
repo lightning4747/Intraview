@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"errors"
 	"go/parser"
 	"go/token"
 	"os"
@@ -144,5 +145,93 @@ func TestDisposableEmail(t *testing.T) {
 	}
 	if domain.IsDisposableEmail("alice@gmail.com") {
 		t.Error("expected gmail.com to be allowed")
+	}
+}
+
+func TestNormalizeEmail(t *testing.T) {
+	validCases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{
+			name: "trim and lowercase",
+			raw:  "  Alice.Smith@Example.COM \t",
+			want: "alice.smith@example.com",
+		},
+		{
+			name: "strip plus alias on non-gmail and preserve dots",
+			raw:  "First.Last+Work-2026@Company.COM",
+			want: "first.last@company.com",
+		},
+		{
+			name: "strip dots and plus alias on gmail.com",
+			raw:  "  Alice.B.Smith+Promo123@GMAIL.com ",
+			want: "alicebsmith@gmail.com",
+		},
+		{
+			name: "strip dots and plus alias on googlemail.com",
+			raw:  "j.doe+alias@GoogleMail.com",
+			want: "jdoe@googlemail.com",
+		},
+		{
+			name: "gmail without dots or plus",
+			raw:  "user@gmail.com",
+			want: "user@gmail.com",
+		},
+		{
+			name: "empty plus tag still valid",
+			raw:  "user+@company.com",
+			want: "user@company.com",
+		},
+		{
+			name: "multiple plus signs",
+			raw:  "u.s.e.r+a+b@gmail.com",
+			want: "user@gmail.com",
+		},
+	}
+
+	for _, tc := range validCases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := domain.NormalizeEmail(tc.raw)
+			if err != nil {
+				t.Fatalf("NormalizeEmail(%q) unexpected error: %v", tc.raw, err)
+			}
+			if got != tc.want {
+				t.Errorf("NormalizeEmail(%q) = %q, want %q", tc.raw, got, tc.want)
+			}
+		})
+	}
+
+	invalidCases := []struct {
+		name string
+		raw  string
+	}{
+		{name: "empty string", raw: ""},
+		{name: "whitespace only", raw: "   "},
+		{name: "display name", raw: "Alice <alice@gmail.com>"},
+		{name: "angle brackets only", raw: "<alice@gmail.com>"},
+		{name: "multiple addresses", raw: "a@gmail.com, b@gmail.com"},
+		{name: "internal space", raw: "a b@gmail.com"},
+		{name: "missing at", raw: "alicegmail.com"},
+		{name: "empty local", raw: "@gmail.com"},
+		{name: "empty domain", raw: "alice@"},
+		{name: "empty local after plus strip", raw: "+tag@gmail.com"},
+		{name: "empty local after plus strip non-gmail", raw: "+tag@company.com"},
+		{name: "dots only gmail local", raw: "...@gmail.com"},
+		{name: "dots and plus only gmail local", raw: "..+tag@gmail.com"},
+		{name: "dots only googlemail local", raw: "...@googlemail.com"},
+		{name: "trailing dot before plus on non-gmail", raw: "alice.+tag@company.com"},
+	}
+
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := domain.NormalizeEmail(tc.raw)
+			if err == nil {
+				t.Errorf("NormalizeEmail(%q) = %q, want error", tc.raw, got)
+			} else if !errors.Is(err, domain.ErrValidation) {
+				t.Errorf("NormalizeEmail(%q) error = %v, want ErrValidation", tc.raw, err)
+			}
+		})
 	}
 }

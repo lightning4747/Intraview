@@ -4,7 +4,6 @@ import type {
   JobDTO,
   ProblemDetails,
   ResumeDTO,
-  SpiceLevel,
   StartInterviewRequest,
   StartInterviewResponse,
   UserDTO,
@@ -203,13 +202,12 @@ export const apiClient = {
 
   enqueueRoast(
     resumeId: string,
-    spiceLevel: SpiceLevel,
     idempotencyKey: string,
     signal?: AbortSignal,
   ): Promise<{ jobId: string }> {
     return request(`/api/v1/resumes/${encodeURIComponent(resumeId)}/roast`, {
       method: 'POST',
-      body: { spiceLevel },
+      body: {},
       idempotencyKey,
       signal,
     });

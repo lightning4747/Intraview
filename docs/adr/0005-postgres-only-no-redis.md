@@ -9,7 +9,7 @@ Intraview runs on free-tier infrastructure (Render Free + Neon Free). Adding Red
 ## Decision
 Use PostgreSQL (Neon) as the sole durable store and run rate limiting in-memory (`InMemoryRateLimiter`) inside the single Go API instance:
 - **Job queue & cron**: River on PostgreSQL.
-- **LLM response cache**: `llm_cache` table keyed by `SHA-256(normalized_resume | action | spice_level)` with 24h TTL.
+- **LLM response cache**: `llm_cache` table keyed by `SHA-256(normalized_resume | action)` with 24h TTL.
 - **Daily caps**: `daily_usage` table with atomic `UPDATE ... WHERE count < cap` / `INSERT ... ON CONFLICT DO UPDATE`.
 - **Rate limiting**: In-memory sliding window per IP and per email on the single API instance.
 

@@ -33,14 +33,12 @@ func extractTraceContext(ctx context.Context, traceparent string) context.Contex
 	})
 }
 
-func computeLLMCacheKey(resumeText, action, spiceLevel string) string {
+func computeLLMCacheKey(resumeText, action string) string {
 	normalized := strings.Join(strings.Fields(strings.TrimSpace(resumeText)), " ")
 	h := sha256.New()
 	h.Write([]byte(normalized))
 	h.Write([]byte("|"))
 	h.Write([]byte(action))
-	h.Write([]byte("|"))
-	h.Write([]byte(spiceLevel))
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -88,7 +86,7 @@ func (w *RoastImproveWorker) Work(ctx context.Context, job *river.Job[RoastImpro
 		return w.handleFailure(ctx, job, err)
 	}
 
-	cacheKey := computeLLMCacheKey(resume.ExtractedText, job.Args.Action, job.Args.SpiceLevel)
+	cacheKey := computeLLMCacheKey(resume.ExtractedText, job.Args.Action)
 	if cached, err := w.q.GetLLMCache(ctx, cacheKey); err == nil {
 		if _, err := w.q.CompleteJob(ctx, gen.CompleteJobParams{
 			ID:            jobUUID,
@@ -112,7 +110,7 @@ func (w *RoastImproveWorker) Work(ctx context.Context, job *river.Job[RoastImpro
 	)
 	switch domain.ActionType(job.Args.Action) {
 	case domain.ActionRoast:
-		res, model, llmErr := w.llm.RoastResume(ctx, resume.ExtractedText, job.Args.SpiceLevel)
+		res, model, llmErr := w.llm.RoastResume(ctx, resume.ExtractedText)
 		if llmErr != nil {
 			return w.handleFailure(ctx, job, llmErr)
 		}
@@ -492,6 +490,28 @@ func (w *CleanupLLMCacheWorker) Work(ctx context.Context, _ *river.Job[CleanupLL
 	}
 	if n > 0 {
 		w.logger.InfoContext(ctx, "cleaned up expired llm_cache", "deleted", n)
+	}
+	return nil
+}
+
+// CleanupDeletedUsersWorker permanently hard-deletes soft-deleted users past the 30-day retention period.
+type CleanupDeletedUsersWorker struct {
+	river.WorkerDefaults[CleanupDeletedUsersArgs]
+	q      *gen.Queries
+	logger *slog.Logger
+}
+
+func NewCleanupDeletedUsersWorker(q *gen.Queries, logger *slog.Logger) *CleanupDeletedUsersWorker {
+	return &CleanupDeletedUsersWorker{q: q, logger: logger}
+}
+
+func (w *CleanupDeletedUsersWorker) Work(ctx context.Context, _ *river.Job[CleanupDeletedUsersArgs]) error {
+	n, err := w.q.HardDeleteExpiredUsers(ctx)
+	if err != nil {
+		return err
+	}
+	if n > 0 && w.logger != nil {
+		w.logger.InfoContext(ctx, "cleaned up expired soft-deleted users", "deleted", n)
 	}
 	return nil
 }

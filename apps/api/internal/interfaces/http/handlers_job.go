@@ -45,9 +45,6 @@ func toJobDTO(j domain.Job) JobDTO {
 type roastResumeInput struct {
 	ID             string `path:"id" doc:"Resume ID"`
 	IdempotencyKey string `header:"Idempotency-Key" required:"true" minLength:"1" doc:"Idempotency key"`
-	Body           struct {
-		SpiceLevel string `json:"spiceLevel,omitempty" enum:"mild,medium,extra" doc:"Roast spice level"`
-	}
 }
 
 type improveResumeInput struct {
@@ -96,7 +93,6 @@ func registerJobRoutes(api huma.API, deps Dependencies) {
 			user.ID,
 			input.ID,
 			domain.ActionRoast,
-			input.Body.SpiceLevel,
 			input.IdempotencyKey,
 			traceparentFromContext(ctx),
 		)
@@ -132,7 +128,6 @@ func registerJobRoutes(api huma.API, deps Dependencies) {
 			user.ID,
 			input.ID,
 			domain.ActionImprove,
-			"",
 			input.IdempotencyKey,
 			traceparentFromContext(ctx),
 		)

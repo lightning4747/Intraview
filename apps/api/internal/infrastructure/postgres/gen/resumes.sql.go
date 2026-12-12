@@ -62,6 +62,16 @@ func (q *Queries) DeleteExpiredResumes(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const deleteResumesByUser = `-- name: DeleteResumesByUser :exec
+DELETE FROM resumes
+WHERE user_id = $1
+`
+
+func (q *Queries) DeleteResumesByUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteResumesByUser, userID)
+	return err
+}
+
 const getResumeByID = `-- name: GetResumeByID :one
 SELECT id, user_id, title, extracted_text, content_sha256, created_at, expires_at
 FROM resumes

@@ -5,7 +5,6 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const sampleRoast = {
-  spiceLevel: 'extra',
   verdict: 'Buzzword soup with zero numbers.',
   burnScore: 8,
   roasts: [
@@ -125,8 +124,6 @@ test('RoastScreen and ImproveScreen render directly from restored latestRoast an
     React.createElement(RoastScreen, {
       resume,
       result: resume.latestRoast,
-      spiceLevel: 'extra',
-      onChangeSpice: () => {},
       creditBalance: 0,
       onInsufficientCredits: () => {},
     }),
@@ -135,6 +132,10 @@ test('RoastScreen and ImproveScreen render directly from restored latestRoast an
   assert.match(roastHtml, /Buzzword soup with zero numbers\./);
   assert.match(roastHtml, /8\/10/);
   assert.match(roastHtml, /Replace adjectives with shipped outcomes\./);
+  assert.doesNotMatch(roastHtml, /role="group"/);
+  assert.doesNotMatch(roastHtml, />Mild</);
+  assert.doesNotMatch(roastHtml, />Medium</);
+  assert.doesNotMatch(roastHtml, />Extra</);
 
   const improveHtml = renderToStaticMarkup(
     React.createElement(ImproveScreen, {
@@ -147,41 +148,26 @@ test('RoastScreen and ImproveScreen render directly from restored latestRoast an
   assert.match(improveHtml, /Cut API p99 latency by 42% across 12M daily requests/);
 });
 
-test('RoastScreen spice change and Improve CTA gates block unpaid runs while permitting stored improve', async () => {
-  const { gateRoastSpiceChange, gateImproveCtaClick } = await import('../src/shared/credits.ts');
-
-  let spiceChanged = null;
-  let insufficientReq = null;
-  const blockedSpice = gateRoastSpiceChange(
-    'medium',
-    'extra',
-    0,
-    (next) => {
-      spiceChanged = next;
-    },
-    (req) => {
-      insufficientReq = req;
-    },
+test('Improve CTA gate blocks unpaid runs while permitting stored improve', async () => {
+  const credits = await import('../src/shared/credits.ts');
+  const { gateImproveCtaClick } = credits;
+  assert.deepEqual(
+    Object.keys(credits).sort(),
+    [
+      'CREDIT_COSTS',
+      'MIN_UPLOAD_CREDITS',
+      'gateHistoryAction',
+      'gateImproveCtaClick',
+      'gateInterviewStart',
+      'gateLandingSubmit',
+      'gateUploadDrop',
+      'gateUploadInteraction',
+      'handleCreditModalKeyDown',
+      'hasSufficientCredits',
+      'requiredCreditsForAction',
+      'resolveHistoryAction',
+    ],
   );
-  assert.equal(blockedSpice, false);
-  assert.equal(spiceChanged, null);
-  assert.equal(insufficientReq, 1);
-
-  // Same spice level is a no-op and does not trigger credit popup.
-  let noOpInsufficient = 0;
-  assert.equal(
-    gateRoastSpiceChange(
-      'medium',
-      'medium',
-      0,
-      () => {},
-      () => {
-        noOpInsufficient += 1;
-      },
-    ),
-    false,
-  );
-  assert.equal(noOpInsufficient, 0);
 
   // Clicking "Improve my resume" CTA with 0 credits and no stored latestImprove prevents navigation.
   let ctaPrevented = false;

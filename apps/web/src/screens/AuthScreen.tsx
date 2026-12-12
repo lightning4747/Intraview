@@ -166,9 +166,9 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         </form>
 
         <p className="auth-disclosure">
-          <strong>Third-party AI disclosure:</strong> Resume text and interview responses are
-          processed by <strong>OpenRouter</strong> and <strong>Groq</strong> for feedback and
-          rewrites. Live voice interviews run over <strong>LiveKit</strong>.
+          <strong>Third-party AI disclosure:</strong> Resume text is processed by{' '}
+          <strong>OpenRouter</strong> for feedback and rewrites. Live voice interviews use{' '}
+          <strong>LiveKit</strong>, <strong>OpenRouter</strong>, and <strong>Groq</strong>.
         </p>
       </section>
     </main>

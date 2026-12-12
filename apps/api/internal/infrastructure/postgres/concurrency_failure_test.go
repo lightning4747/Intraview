@@ -27,12 +27,11 @@ type stubLLMProvider struct {
 	scoreErr error
 }
 
-func (s *stubLLMProvider) RoastResume(_ context.Context, _, spiceLevel string) (domain.RoastResult, string, error) {
+func (s *stubLLMProvider) RoastResume(_ context.Context, _ string) (domain.RoastResult, string, error) {
 	if s.roastErr != nil {
 		return domain.RoastResult{}, "", s.roastErr
 	}
 	return domain.RoastResult{
-		SpiceLevel:  spiceLevel,
 		Verdict:     "Needs work",
 		BurnScore:   5,
 		Roasts:      []domain.RoastPoint{{Section: "Summary", Quote: "Passionate", Critique: "Generic"}},
@@ -90,7 +89,7 @@ func setupStoreAndRiver(t *testing.T, pool *pgxpool.Pool, llm domain.LLMProvider
 	ctx := context.Background()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := pgstore.NewStore(pool)
-	workers := queue.RegisterWorkers(store, store.Queries(), llm, logger)
+	workers := queue.RegisterWorkers(store, store.Queries(), llm, llm, logger)
 	rc, err := queue.NewRiverClient(ctx, pool, true, workers, logger)
 	if err != nil {
 		t.Fatalf("NewRiverClient: %v", err)
@@ -167,7 +166,6 @@ func TestConcurrency_DistinctIdempotencyKeys_SingleCredit(t *testing.T) {
 				uid.String(),
 				rid.String(),
 				domain.ActionRoast,
-				"medium",
 				fmt.Sprintf("distinct-key-%d-%s", idx, uuid.NewString()),
 				"",
 			)
@@ -241,7 +239,6 @@ func TestConcurrency_IdenticalIdempotencyKeys_SingleCredit(t *testing.T) {
 				uid.String(),
 				rid.String(),
 				domain.ActionRoast,
-				"medium",
 				sharedKey,
 				"",
 			)
@@ -297,18 +294,17 @@ func TestFailureInjection_LLMRetriesAndFinalRefund(t *testing.T) {
 
 	ctx := context.Background()
 	svc := application.NewJobService(store, application.DefaultConfig())
-	resp, _, err := svc.Enqueue(ctx, uid.String(), rid.String(), domain.ActionRoast, "medium", "retry-key-1", "")
+	resp, _, err := svc.Enqueue(ctx, uid.String(), rid.String(), domain.ActionRoast, "retry-key-1", "")
 	if err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
 
 	worker := queue.NewRoastImproveWorker(store, store.Queries(), failingLLM, logger)
 	args := queue.RoastImproveArgs{
-		JobID:      resp.JobID,
-		UserID:     uid.String(),
-		ResumeID:   rid.String(),
-		Action:     string(domain.ActionRoast),
-		SpiceLevel: "medium",
+		JobID:    resp.JobID,
+		UserID:   uid.String(),
+		ResumeID: rid.String(),
+		Action:   string(domain.ActionRoast),
 	}
 
 	// Attempts 1 and 2 must fail without refunding.
@@ -540,7 +536,7 @@ func TestFailureInjection_RollbackBetweenEnqueueAndCommit(t *testing.T) {
 		if _, err := tx.InsertCreditLedger(ctx, uuid.NewString(), &uidStr, -1, domain.LedgerKindDebit, jobID, "debit"); err != nil {
 			return err
 		}
-		riverJobID, err := tx.EnqueueRoastOrImprove(ctx, jobID, uidStr, rid.String(), domain.ActionRoast, "medium", "")
+		riverJobID, err := tx.EnqueueRoastOrImprove(ctx, jobID, uidStr, rid.String(), domain.ActionRoast, "")
 		if err != nil {
 			return err
 		}
@@ -580,5 +576,128 @@ func TestFailureInjection_RollbackBetweenEnqueueAndCommit(t *testing.T) {
 	}
 	if jobCount != 0 || riverCount != 0 {
 		t.Fatalf("jobs=%d river_job=%d after rollback; want 0, 0", jobCount, riverCount)
+	}
+}
+
+func TestLifecycle_SoftDeleteRestoreAndRiverCleanupWorker(t *testing.T) {
+	pool, _ := setupTestPostgres(t)
+	store, logger := setupStoreAndRiver(t, pool, &stubLLMProvider{})
+	ctx := context.Background()
+	q := gen.New(pool)
+
+	uid, rid := seedUserAndResume(t, pool, 5)
+	userRow, err := q.GetUserByID(ctx, uid)
+	if err != nil {
+		t.Fatalf("GetUserByID: %v", err)
+	}
+
+	// Seed session, job, interview, idempotency key, and grant ledger row.
+	tokenHash := []byte("lifecycle-session-hash")
+	if _, err := q.CreateSession(ctx, gen.CreateSessionParams{
+		TokenHash:  tokenHash,
+		UserID:     uid,
+		ExpiresAt:  time.Now().UTC().Add(24 * time.Hour),
+		LastSeenAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	if _, err := q.CreateJob(ctx, gen.CreateJobParams{
+		ID:         uuid.New(),
+		UserID:     uid,
+		ResumeID:   rid,
+		ActionType: "roast",
+		Status:     "PENDING",
+	}); err != nil {
+		t.Fatalf("CreateJob: %v", err)
+	}
+	if _, err := q.CreateInterview(ctx, gen.CreateInterviewParams{
+		ID:              uuid.New(),
+		UserID:          uid,
+		ResumeID:        rid,
+		LivekitRoomName: "room-" + uuid.NewString(),
+		Status:          "CREATED",
+	}); err != nil {
+		t.Fatalf("CreateInterview: %v", err)
+	}
+	if _, err := q.InsertIdempotencyKey(ctx, gen.InsertIdempotencyKeyParams{
+		UserID:      uid,
+		Key:         "lifecycle-idem-key",
+		RequestHash: "hash",
+	}); err != nil {
+		t.Fatalf("InsertIdempotencyKey: %v", err)
+	}
+	if _, err := q.InsertCreditLedger(ctx, gen.InsertCreditLedgerParams{
+		ID:          uuid.New(),
+		UserID:      uuid.NullUUID{UUID: uid, Valid: true},
+		Delta:       5,
+		Kind:        "grant",
+		ReferenceID: uid,
+		Note:        "initial signup grant",
+	}); err != nil {
+		t.Fatalf("InsertCreditLedger: %v", err)
+	}
+
+	// 1. Soft-delete user atomically.
+	if err := store.DeleteUser(ctx, uid.String()); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+	if _, err := store.GetUserByEmail(ctx, userRow.Email); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("GetUserByEmail after soft-delete = %v; want ErrNotFound", err)
+	}
+	if _, _, err := store.GetSessionWithUser(ctx, tokenHash); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("GetSessionWithUser after soft-delete = %v; want ErrUnauthorized", err)
+	}
+
+	// 2. Restore within 30 days sets credit_balance = 0 (no fresh StartingCredits).
+	if err := store.WithinTx(ctx, func(tx domain.Tx) error {
+		existing, err := tx.GetUserByEmailIncludingDeletedForUpdate(ctx, userRow.Email)
+		if err != nil {
+			return err
+		}
+		if existing.DeletedAt == nil || existing.CreditBalance != 0 {
+			t.Fatalf("soft-deleted user = %+v; want DeletedAt!=nil, CreditBalance=0", existing)
+		}
+		restored, err := tx.RestoreSoftDeletedUser(ctx, existing.ID, "argon2id$re-signup")
+		if err != nil {
+			return err
+		}
+		if restored.DeletedAt != nil || restored.CreditBalance != 0 {
+			t.Fatalf("restored user = %+v; want DeletedAt=nil, CreditBalance=0", restored)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("WithinTx restore: %v", err)
+	}
+
+	// 3. Daily CleanupDeletedUsersWorker permanently hard-deletes >=30-day soft-deleted users
+	// without touching active or <30-day soft-deleted rows.
+	activeID := uid
+	recentDeletedID, _ := seedUserAndResume(t, pool, 0)
+	expiredDeletedID, expiredResumeID := seedUserAndResume(t, pool, 0)
+
+	if _, err := pool.Exec(ctx, "UPDATE users SET deleted_at = now() - interval '29 days', password_hash = '' WHERE id = $1", recentDeletedID); err != nil {
+		t.Fatalf("backdate recent soft-delete: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE users SET deleted_at = now() - interval '31 days', password_hash = '' WHERE id = $1", expiredDeletedID); err != nil {
+		t.Fatalf("backdate expired soft-delete: %v", err)
+	}
+
+	cleanupWorker := queue.NewCleanupDeletedUsersWorker(store.Queries(), logger)
+	if err := cleanupWorker.Work(ctx, &river.Job[queue.CleanupDeletedUsersArgs]{
+		JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 3},
+		Args:   queue.CleanupDeletedUsersArgs{},
+	}); err != nil {
+		t.Fatalf("CleanupDeletedUsersWorker.Work: %v", err)
+	}
+
+	var activeExists, recentExists, expiredExists, expiredResumeExists bool
+	_ = pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)", activeID).Scan(&activeExists)
+	_ = pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)", recentDeletedID).Scan(&recentExists)
+	_ = pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)", expiredDeletedID).Scan(&expiredExists)
+	_ = pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM resumes WHERE id = $1)", expiredResumeID).Scan(&expiredResumeExists)
+
+	if !activeExists || !recentExists || expiredExists || expiredResumeExists {
+		t.Fatalf("post-cleanup existence: active=%v recent=%v expired=%v expiredResume=%v; want true, true, false, false",
+			activeExists, recentExists, expiredExists, expiredResumeExists)
 	}
 }

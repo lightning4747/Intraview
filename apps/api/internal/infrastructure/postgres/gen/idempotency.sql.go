@@ -49,6 +49,16 @@ func (q *Queries) DeleteExpiredIdempotencyKeys(ctx context.Context, createdAt ti
 	return result.RowsAffected(), nil
 }
 
+const deleteIdempotencyKeysByUser = `-- name: DeleteIdempotencyKeysByUser :exec
+DELETE FROM idempotency_keys
+WHERE user_id = $1
+`
+
+func (q *Queries) DeleteIdempotencyKeysByUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteIdempotencyKeysByUser, userID)
+	return err
+}
+
 const getIdempotencyKey = `-- name: GetIdempotencyKey :one
 SELECT user_id, key, request_hash, response_status, response_body, created_at
 FROM idempotency_keys

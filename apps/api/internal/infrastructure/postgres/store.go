@@ -139,11 +139,9 @@ func (s *Store) GetUserByID(ctx context.Context, userID string) (domain.User, er
 }
 
 func (s *Store) DeleteUser(ctx context.Context, userID string) error {
-	id, err := parseUUID(userID)
-	if err != nil {
-		return err
-	}
-	return s.q.DeleteUser(ctx, id)
+	return s.WithinTx(ctx, func(tx domain.Tx) error {
+		return tx.DeleteUser(ctx, userID)
+	})
 }
 
 func (s *Store) CreateSession(ctx context.Context, sess domain.Session) error {
@@ -467,12 +465,69 @@ func (t *pgxTx) CreateUser(ctx context.Context, user domain.User) (domain.User, 
 	return mapUser(row), nil
 }
 
+func (t *pgxTx) GetUserByEmailIncludingDeletedForUpdate(ctx context.Context, email string) (domain.User, error) {
+	u, err := t.q.GetUserByEmailIncludingDeletedForUpdate(ctx, email)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.User{}, domain.ErrNotFound
+		}
+		return domain.User{}, err
+	}
+	return mapUser(u), nil
+}
+
+func (t *pgxTx) RestoreSoftDeletedUser(ctx context.Context, userID, passwordHash string) (domain.User, error) {
+	id, err := parseUUID(userID)
+	if err != nil {
+		return domain.User{}, err
+	}
+	u, err := t.q.RestoreSoftDeletedUser(ctx, gen.RestoreSoftDeletedUserParams{
+		ID:           id,
+		PasswordHash: passwordHash,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.User{}, domain.ErrNotFound
+		}
+		return domain.User{}, err
+	}
+	return mapUser(u), nil
+}
+
 func (t *pgxTx) DeleteUser(ctx context.Context, userID string) error {
 	id, err := parseUUID(userID)
 	if err != nil {
 		return err
 	}
-	return t.q.DeleteUser(ctx, id)
+	// Lock the users row first to serialize against concurrent credit debits/refunds,
+	// session reads, or re-signups.
+	if err := t.q.SoftDeleteUser(ctx, id); err != nil {
+		return err
+	}
+	if err := t.q.DeleteSessionsByUser(ctx, id); err != nil {
+		return err
+	}
+	if err := t.q.DeleteInterviewsByUser(ctx, id); err != nil {
+		return err
+	}
+	if err := t.q.DeleteJobsByUser(ctx, id); err != nil {
+		return err
+	}
+	if err := t.q.DeleteResumesByUser(ctx, id); err != nil {
+		return err
+	}
+	if err := t.q.DeleteIdempotencyKeysByUser(ctx, id); err != nil {
+		return err
+	}
+	return t.q.AnonymizeCreditLedgerByUser(ctx, uuid.NullUUID{UUID: id, Valid: true})
+}
+
+func (t *pgxTx) HardDeleteUser(ctx context.Context, userID string) error {
+	id, err := parseUUID(userID)
+	if err != nil {
+		return err
+	}
+	return t.q.HardDeleteUser(ctx, id)
 }
 
 func (t *pgxTx) DebitUserCredits(ctx context.Context, userID string, cost int) (int, error) {
@@ -503,6 +558,9 @@ func (t *pgxTx) CreditUserBalance(ctx context.Context, userID string, amount int
 		CreditBalance: int32(amount),
 	})
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, domain.ErrNotFound
+		}
 		return 0, err
 	}
 	return int(bal), nil
@@ -716,7 +774,7 @@ func (t *pgxTx) FinalizeInterviewAbandoned(ctx context.Context, interviewID stri
 	return mapInterview(row), true, nil
 }
 
-func (t *pgxTx) EnqueueRoastOrImprove(ctx context.Context, jobID, userID, resumeID string, action domain.ActionType, spiceLevel string, traceparent string) (int64, error) {
+func (t *pgxTx) EnqueueRoastOrImprove(ctx context.Context, jobID, userID, resumeID string, action domain.ActionType, traceparent string) (int64, error) {
 	if t.riverClient == nil {
 		return 0, errors.New("river client not initialized")
 	}
@@ -725,7 +783,6 @@ func (t *pgxTx) EnqueueRoastOrImprove(ctx context.Context, jobID, userID, resume
 		UserID:      userID,
 		ResumeID:    resumeID,
 		Action:      string(action),
-		SpiceLevel:  spiceLevel,
 		Traceparent: traceparent,
 	}, nil)
 	if err != nil {
@@ -780,12 +837,18 @@ func parseUUID(raw string) (uuid.UUID, error) {
 }
 
 func mapUser(u gen.User) domain.User {
+	var deletedAt *time.Time
+	if u.DeletedAt.Valid {
+		t := u.DeletedAt.Time
+		deletedAt = &t
+	}
 	return domain.User{
 		ID:            u.ID.String(),
 		Email:         u.Email,
 		PasswordHash:  u.PasswordHash,
 		CreditBalance: int(u.CreditBalance),
 		CreatedAt:     u.CreatedAt,
+		DeletedAt:     deletedAt,
 	}
 }
 

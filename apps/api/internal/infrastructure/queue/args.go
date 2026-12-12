@@ -8,7 +8,6 @@ type RoastImproveArgs struct {
 	UserID      string `json:"user_id"`
 	ResumeID    string `json:"resume_id"`
 	Action      string `json:"action"`
-	SpiceLevel  string `json:"spice_level,omitempty"`
 	Traceparent string `json:"traceparent,omitempty"`
 }
 
@@ -73,3 +72,8 @@ func (CleanupResumesArgs) Kind() string { return "cleanup_resumes" }
 type CleanupLLMCacheArgs struct{}
 
 func (CleanupLLMCacheArgs) Kind() string { return "cleanup_llm_cache" }
+
+// CleanupDeletedUsersArgs permanently hard-deletes soft-deleted users past the 30-day retention period.
+type CleanupDeletedUsersArgs struct{}
+
+func (CleanupDeletedUsersArgs) Kind() string { return "cleanup_deleted_users" }

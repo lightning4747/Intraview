@@ -43,7 +43,7 @@ func TestResumeRoutes_IncludeLatestRoastAndImprove(t *testing.T) {
 	t.Parallel()
 
 	now := time.Now().UTC()
-	roastJSON := []byte(`{"spiceLevel":"medium","verdict":"Needs focus","burnScore":6,"roasts":[{"section":"Experience","quote":"Helped team","critique":"Passive"}],"closingNote":"Quantify outcomes."}`)
+	roastJSON := []byte(`{"verdict":"Needs focus","burnScore":6,"roasts":[{"section":"Experience","quote":"Helped team","critique":"Passive"}],"closingNote":"Quantify outcomes."}`)
 	improveJSON := []byte(`{"summary":"Clearer impact","suggestions":[{"section":"Experience","reason":"Clarity","before":"Helped team","after":"Led 4 engineers to deliver v2"}]}`)
 
 	store := &resumeHistoryStubStore{

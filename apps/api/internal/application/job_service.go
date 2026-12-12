@@ -29,7 +29,6 @@ func (s *JobService) Enqueue(
 	userID string,
 	resumeID string,
 	action domain.ActionType,
-	spiceLevel string,
 	idempotencyKey string,
 	traceparent string,
 ) (EnqueueJobResponse, bool, error) {
@@ -38,16 +37,6 @@ func (s *JobService) Enqueue(
 	}
 	if action != domain.ActionRoast && action != domain.ActionImprove {
 		return EnqueueJobResponse{}, false, fmt.Errorf("%w: unsupported job action %q", domain.ErrValidation, action)
-	}
-	if action == domain.ActionRoast {
-		if spiceLevel == "" {
-			spiceLevel = "medium"
-		}
-		switch spiceLevel {
-		case "mild", "medium", "extra":
-		default:
-			return EnqueueJobResponse{}, false, fmt.Errorf("%w: invalid spiceLevel %q", domain.ErrValidation, spiceLevel)
-		}
 	}
 
 	// Ensure the resume belongs to this user and hasn't expired.
@@ -65,7 +54,7 @@ func (s *JobService) Enqueue(
 	}
 
 	jobID := uuid.NewString()
-	reqHash := HashRequest(string(action), resumeID, spiceLevel)
+	reqHash := HashRequest(string(action), resumeID)
 	outcome, err := runIdempotentDebitTx(
 		ctx,
 		s.store,
@@ -78,7 +67,7 @@ func (s *JobService) Enqueue(
 		jobID,
 		fmt.Sprintf("%s job %s", action, jobID),
 		func(tx domain.Tx) (int, any, error) {
-			riverJobID, err := tx.EnqueueRoastOrImprove(ctx, jobID, userID, resumeID, action, spiceLevel, traceparent)
+			riverJobID, err := tx.EnqueueRoastOrImprove(ctx, jobID, userID, resumeID, action, traceparent)
 			if err != nil {
 				return 0, nil, err
 			}

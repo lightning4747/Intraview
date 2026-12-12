@@ -16,7 +16,7 @@ const pricingTiers = [
     accent: '#FF4A1C',
     accentText: '#FFFFFF',
     description:
-      'Brutally honest line-by-line critique, burn score, and spice control across your resume.',
+      'Brutally honest line-by-line critique and burn score across your resume.',
   },
   {
     id: 'improve',

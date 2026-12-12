@@ -56,7 +56,6 @@ type Job struct {
 }
 
 type RoastResult struct {
-	SpiceLevel  string       `json:"spiceLevel"`
 	Verdict     string       `json:"verdict"`
 	BurnScore   int          `json:"burnScore"`
 	Roasts      []RoastPoint `json:"roasts"`

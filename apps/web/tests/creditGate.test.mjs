@@ -167,6 +167,20 @@ test('LandingScreen displays 3 CREDITS for AI interview and PricingScreen render
   assert.match(pricingHtml, /2 CREDITS/);
   assert.match(pricingHtml, /1 credit/i);
   assert.match(pricingHtml, /3 credits/i);
+  assert.match(pricingHtml, /Brutally honest line-by-line critique and burn score across your resume\./);
+
+  const authSource = fs.readFileSync(
+    new URL('../src/screens/AuthScreen.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(
+    authSource,
+    /Resume text is processed by[\s\S]*OpenRouter[\s\S]*for feedback and rewrites\./,
+  );
+  assert.match(
+    authSource,
+    /Live voice interviews use[\s\S]*LiveKit[\s\S]*OpenRouter[\s\S]*Groq/,
+  );
 
   const { default: InterviewSetupScreen } = await import('../src/screens/InterviewSetupScreen.tsx');
   const setupHtml = renderToStaticMarkup(
@@ -603,7 +617,8 @@ test('App keeps in-flight roast on ResumePendingScreen when spending last credit
     try {
       let serverCredits = 1;
       let jobStatus = 'PENDING';
-      globalThis.fetch = async (url) => {
+      let roastRequestBody = null;
+      globalThis.fetch = async (url, init) => {
         const u = String(url);
         if (u === '/api/v1/me') {
           return new Response(JSON.stringify({ user: makeUser(serverCredits) }), {
@@ -612,6 +627,7 @@ test('App keeps in-flight roast on ResumePendingScreen when spending last credit
           });
         }
         if (u === '/api/v1/resumes/res-1/roast') {
+          roastRequestBody = init?.body ? JSON.parse(String(init.body)) : null;
           serverCredits = 0;
           return new Response(JSON.stringify({ jobId: 'job-1' }), {
             status: 202,
@@ -645,6 +661,7 @@ test('App keeps in-flight roast on ResumePendingScreen when spending last credit
       });
       const text = env.dumpText(container);
       assert.equal(env.win.location.hash, '#/roast');
+      assert.deepEqual(roastRequestBody, {});
       assert.match(text, /Your roast is cooking\./);
       assert.doesNotMatch(text, /you're out of credits\./);
       await act(async () => {
@@ -655,47 +672,31 @@ test('App keeps in-flight roast on ResumePendingScreen when spending last credit
     }
   }
 
-  // Case C: User with stored roast and 1 credit changes spice level (forceRun=true);
-  // while job-2 is PENDING and balance refreshed to 0, JobRunner must render ResumePendingScreen (not null).
+  // Case C: User with stored roast renders RoastScreen directly without calling /roast or rendering heat-level buttons.
   {
-    const mildRoast = {
-      spiceLevel: 'mild',
+    const storedRoast = {
       verdict: 'Needs more metrics.',
       burnScore: 4,
       roasts: [{ section: 'Summary', quote: 'Builder', critique: 'Be concrete' }],
       closingNote: 'Add numbers.',
     };
-    const env = createMinimalDomEnv('#/roast', makeResume({ latestRoast: mildRoast }));
+    const env = createMinimalDomEnv('#/roast', makeResume({ latestRoast: storedRoast }));
     try {
-      let serverCredits = 1;
+      let roastCalls = 0;
       globalThis.fetch = async (url) => {
         const u = String(url);
         if (u === '/api/v1/me') {
-          return new Response(JSON.stringify({ user: makeUser(serverCredits) }), {
+          return new Response(JSON.stringify({ user: makeUser(0) }), {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
           });
         }
         if (u === '/api/v1/resumes/res-1/roast') {
-          serverCredits = 0;
+          roastCalls += 1;
           return new Response(JSON.stringify({ jobId: 'job-2' }), {
             status: 202,
             headers: { 'Content-Type': 'application/json' },
           });
-        }
-        if (u === '/api/v1/jobs/job-2') {
-          return new Response(
-            JSON.stringify({
-              job: {
-                id: 'job-2',
-                resumeId: 'res-1',
-                actionType: 'roast',
-                status: 'PENDING',
-                createdAt: '2026-12-12T00:00:00Z',
-              },
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
-          );
         }
         return new Response('{}', { status: 404 });
       };
@@ -708,16 +709,12 @@ test('App keeps in-flight roast on ResumePendingScreen when spending last credit
       await act(async () => {
         await new Promise((r) => setTimeout(r, 40));
       });
-      const extraBtns = env.findButtonsByText(container, 'Extra');
-      assert.equal(extraBtns.length, 1);
-      await act(async () => {
-        extraBtns[0].dispatchEvent({ type: 'click', bubbles: true, cancelable: true });
-      });
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 80));
-      });
+      assert.equal(roastCalls, 0);
+      assert.equal(env.findButtonsByText(container, 'Mild').length, 0);
+      assert.equal(env.findButtonsByText(container, 'Medium').length, 0);
+      assert.equal(env.findButtonsByText(container, 'Extra').length, 0);
       const text = env.dumpText(container);
-      assert.match(text, /Your roast is cooking\./);
+      assert.match(text, /Needs more metrics\./);
       assert.doesNotMatch(text, /you're out of credits\./);
       await act(async () => {
         root.unmount();

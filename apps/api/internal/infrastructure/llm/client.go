@@ -51,6 +51,16 @@ type Client struct {
 
 // NewClient constructs an LLMProvider chain. Providers without an API key are skipped.
 func NewClient(cfg Config, logger *slog.Logger) *Client {
+	return newClient(cfg, true, logger)
+}
+
+// NewNonVoiceClient constructs an LLMProvider chain for non-voice workloads (OpenRouter only).
+// Groq configuration is explicitly ignored so non-voice operations never invoke Groq.
+func NewNonVoiceClient(cfg Config, logger *slog.Logger) *Client {
+	return newClient(cfg, false, logger)
+}
+
+func newClient(cfg Config, includeGroq bool, logger *slog.Logger) *Client {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -60,37 +70,39 @@ func NewClient(cfg Config, logger *slog.Logger) *Client {
 	}
 
 	var providers []ProviderConfig
-	if cfg.OpenRouterAPIKey != "" {
-		ep := cfg.OpenRouterEndpoint
+	if orKey := strings.TrimSpace(cfg.OpenRouterAPIKey); orKey != "" {
+		ep := strings.TrimSpace(cfg.OpenRouterEndpoint)
 		if ep == "" {
 			ep = DefaultOpenRouterEndpoint
 		}
-		model := cfg.OpenRouterModel
+		model := strings.TrimSpace(cfg.OpenRouterModel)
 		if model == "" {
 			model = DefaultOpenRouterModel
 		}
 		providers = append(providers, ProviderConfig{
 			Name:     "openrouter",
 			Endpoint: ep,
-			APIKey:   cfg.OpenRouterAPIKey,
+			APIKey:   orKey,
 			Model:    model,
 		})
 	}
-	if cfg.GroqAPIKey != "" {
-		ep := cfg.GroqEndpoint
-		if ep == "" {
-			ep = DefaultGroqEndpoint
+	if includeGroq {
+		if groqKey := strings.TrimSpace(cfg.GroqAPIKey); groqKey != "" {
+			ep := strings.TrimSpace(cfg.GroqEndpoint)
+			if ep == "" {
+				ep = DefaultGroqEndpoint
+			}
+			model := strings.TrimSpace(cfg.GroqModel)
+			if model == "" {
+				model = DefaultGroqModel
+			}
+			providers = append(providers, ProviderConfig{
+				Name:     "groq",
+				Endpoint: ep,
+				APIKey:   groqKey,
+				Model:    model,
+			})
 		}
-		model := cfg.GroqModel
-		if model == "" {
-			model = DefaultGroqModel
-		}
-		providers = append(providers, ProviderConfig{
-			Name:     "groq",
-			Endpoint: ep,
-			APIKey:   cfg.GroqAPIKey,
-			Model:    model,
-		})
 	}
 
 	return &Client{
@@ -130,18 +142,12 @@ type chatResponse struct {
 	} `json:"error,omitempty"`
 }
 
-func (c *Client) RoastResume(ctx context.Context, resumeText, spiceLevel string) (domain.RoastResult, string, error) {
-	if spiceLevel == "" {
-		spiceLevel = "medium"
-	}
-	msgs := buildRoastMessages(resumeText, spiceLevel)
-	res, model, err := runStructured(ctx, c, "roast", msgs, func(raw string) (domain.RoastResult, error) {
+func (c *Client) RoastResume(ctx context.Context, resumeText string) (domain.RoastResult, string, error) {
+	msgs := buildRoastMessages(resumeText)
+	res, model, err := runStructured(ctx, c, "roast", false, msgs, func(raw string) (domain.RoastResult, error) {
 		var r domain.RoastResult
 		if err := json.Unmarshal([]byte(stripCodeFences(raw)), &r); err != nil {
 			return domain.RoastResult{}, fmt.Errorf("%w: invalid json: %v", domain.ErrValidation, err)
-		}
-		if r.SpiceLevel == "" {
-			r.SpiceLevel = spiceLevel
 		}
 		if err := domain.ValidateRoastResult(&r); err != nil {
 			return domain.RoastResult{}, err
@@ -153,7 +159,7 @@ func (c *Client) RoastResume(ctx context.Context, resumeText, spiceLevel string)
 
 func (c *Client) ImproveResume(ctx context.Context, resumeText string) (domain.ImproveResult, string, error) {
 	msgs := buildImproveMessages(resumeText)
-	return runStructured(ctx, c, "improve", msgs, func(raw string) (domain.ImproveResult, error) {
+	return runStructured(ctx, c, "improve", false, msgs, func(raw string) (domain.ImproveResult, error) {
 		var r domain.ImproveResult
 		if err := json.Unmarshal([]byte(stripCodeFences(raw)), &r); err != nil {
 			return domain.ImproveResult{}, fmt.Errorf("%w: invalid json: %v", domain.ErrValidation, err)
@@ -175,7 +181,7 @@ func (c *Client) GenerateInterviewQuestions(ctx context.Context, resumeText, sty
 		count = 5
 	}
 	msgs := buildInterviewQuestionsMessages(resumeText, style, count)
-	res, _, err := runStructured(ctx, c, "interview_questions", msgs, func(raw string) ([]domain.LiveKitQuestion, error) {
+	res, _, err := runStructured(ctx, c, "interview_questions", true, msgs, func(raw string) ([]domain.LiveKitQuestion, error) {
 		var wrapper struct {
 			Questions []domain.LiveKitQuestion `json:"questions"`
 		}
@@ -201,7 +207,7 @@ func (c *Client) GenerateInterviewQuestions(ctx context.Context, resumeText, sty
 
 func (c *Client) ScoreInterview(ctx context.Context, resumeText string, turns []domain.TranscriptTurn) (domain.InterviewEvaluation, error) {
 	msgs := buildScoreInterviewMessages(resumeText, turns)
-	res, _, err := runStructured(ctx, c, "score_interview", msgs, func(raw string) (domain.InterviewEvaluation, error) {
+	res, _, err := runStructured(ctx, c, "score_interview", true, msgs, func(raw string) (domain.InterviewEvaluation, error) {
 		var e domain.InterviewEvaluation
 		if err := json.Unmarshal([]byte(stripCodeFences(raw)), &e); err != nil {
 			return domain.InterviewEvaluation{}, fmt.Errorf("%w: invalid json: %v", domain.ErrValidation, err)
@@ -218,16 +224,27 @@ func runStructured[T any](
 	ctx context.Context,
 	c *Client,
 	action string,
+	allowGroq bool,
 	baseMessages []chatMessage,
 	parseAndValidate func(raw string) (T, error),
 ) (T, string, error) {
 	var zero T
-	if len(c.providers) == 0 {
+	var eligible []ProviderConfig
+	for _, p := range c.providers {
+		if !allowGroq && p.Name == "groq" {
+			continue
+		}
+		eligible = append(eligible, p)
+	}
+	if len(eligible) == 0 {
+		if !allowGroq {
+			return zero, "", errors.New("no non-voice llm providers configured")
+		}
 		return zero, "", errors.New("no llm providers configured")
 	}
 
 	var lastErr error
-	for _, p := range c.providers {
+	for _, p := range eligible {
 		msgs := make([]chatMessage, len(baseMessages))
 		copy(msgs, baseMessages)
 
@@ -266,6 +283,12 @@ func runStructured[T any](
 		}
 	}
 
+	if lastErr == nil {
+		if !allowGroq {
+			return zero, "", errors.New("no non-voice llm providers configured")
+		}
+		return zero, "", errors.New("no llm providers configured")
+	}
 	return zero, "", fmt.Errorf("all llm providers failed: %w", lastErr)
 }
 

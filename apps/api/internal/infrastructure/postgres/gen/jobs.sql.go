@@ -73,6 +73,16 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Job, erro
 	return i, err
 }
 
+const deleteJobsByUser = `-- name: DeleteJobsByUser :exec
+DELETE FROM jobs
+WHERE user_id = $1
+`
+
+func (q *Queries) DeleteJobsByUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteJobsByUser, userID)
+	return err
+}
+
 const failJob = `-- name: FailJob :execrows
 UPDATE jobs
 SET status = 'FAILED', error_message = $2, completed_at = now()

@@ -15,16 +15,17 @@ import (
 )
 
 // RegisterWorkers registers all River job and periodic cleanup workers.
-func RegisterWorkers(store domain.Store, q *gen.Queries, llm domain.LLMProvider, logger *slog.Logger) *river.Workers {
+func RegisterWorkers(store domain.Store, q *gen.Queries, nonVoiceLLM domain.LLMProvider, voiceLLM domain.LLMProvider, logger *slog.Logger) *river.Workers {
 	workers := river.NewWorkers()
-	river.AddWorker(workers, NewRoastImproveWorker(store, q, llm, logger))
+	river.AddWorker(workers, NewRoastImproveWorker(store, q, nonVoiceLLM, logger))
 	river.AddWorker(workers, NewInterviewWatchdogWorker(store, q, logger))
 	river.AddWorker(workers, NewInterviewReaperWorker(store, q, logger))
-	river.AddWorker(workers, NewFinalizeInterviewWorker(store, q, llm, logger))
+	river.AddWorker(workers, NewFinalizeInterviewWorker(store, q, voiceLLM, logger))
 	river.AddWorker(workers, NewCleanupSessionsWorker(q, logger))
 	river.AddWorker(workers, NewCleanupIdempotencyWorker(q, logger))
 	river.AddWorker(workers, NewCleanupResumesWorker(q, logger))
 	river.AddWorker(workers, NewCleanupLLMCacheWorker(q, logger))
+	river.AddWorker(workers, NewCleanupDeletedUsersWorker(q, logger))
 	return workers
 }
 
@@ -64,6 +65,13 @@ func NewRiverClient(
 			river.PeriodicInterval(1*time.Hour),
 			func() (river.JobArgs, *river.InsertOpts) {
 				return CleanupLLMCacheArgs{}, nil
+			},
+			&river.PeriodicJobOpts{RunOnStart: false},
+		),
+		river.NewPeriodicJob(
+			river.PeriodicInterval(24*time.Hour),
+			func() (river.JobArgs, *river.InsertOpts) {
+				return CleanupDeletedUsersArgs{}, nil
 			},
 			&river.PeriodicJobOpts{RunOnStart: false},
 		),

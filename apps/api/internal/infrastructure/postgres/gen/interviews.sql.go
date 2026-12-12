@@ -94,6 +94,16 @@ func (q *Queries) CreateInterview(ctx context.Context, arg CreateInterviewParams
 	return i, err
 }
 
+const deleteInterviewsByUser = `-- name: DeleteInterviewsByUser :exec
+DELETE FROM interviews
+WHERE user_id = $1
+`
+
+func (q *Queries) DeleteInterviewsByUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteInterviewsByUser, userID)
+	return err
+}
+
 const finalizeInterviewAbandoned = `-- name: FinalizeInterviewAbandoned :one
 UPDATE interviews
 SET status = 'ABANDONED_DISCONNECT'

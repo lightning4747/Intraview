@@ -1,4 +1,4 @@
-import type { ActionType, ResumeDTO, SpiceLevel } from '../api/types';
+import type { ActionType, ResumeDTO } from '../api/types';
 
 export type LandingMode = ActionType | 'interview';
 
@@ -110,24 +110,6 @@ export function gateHistoryAction(
     onInsufficientCredits(resolution.requiredCredits);
   }
   return resolution;
-}
-
-export function gateRoastSpiceChange(
-  currentSpice: SpiceLevel,
-  nextSpice: SpiceLevel,
-  creditBalance: number | null | undefined,
-  onChangeSpice: (spice: SpiceLevel) => void,
-  onInsufficientCredits: (requiredCredits: number) => void,
-): boolean {
-  if (currentSpice === nextSpice) {
-    return false;
-  }
-  if (!hasSufficientCredits(creditBalance, CREDIT_COSTS.roast)) {
-    onInsufficientCredits(CREDIT_COSTS.roast);
-    return false;
-  }
-  onChangeSpice(nextSpice);
-  return true;
 }
 
 export function gateImproveCtaClick(
