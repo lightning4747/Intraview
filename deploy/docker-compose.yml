@@ -53,7 +53,9 @@ services:
       TURNSTILE_TEST_MODE: "true"
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
       LIVEKIT_URL: ${LIVEKIT_URL:-}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
@@ -74,6 +76,8 @@ services:
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      TTS_PROVIDER: ${TTS_PROVIDER:-deepgram}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
 
   web:
@@ -81,13 +85,15 @@ services:
     working_dir: /app
     volumes:
       - ../apps/web:/app
+      - web_node_modules:/app/node_modules
     depends_on:
       - api
     ports:
       - "5173:5173"
     environment:
-      VITE_API_ORIGIN: http://localhost:8080
+      INTRAVIEW_API_URL: http://api:8080
     command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
 
 volumes:
   pgdata:
+  web_node_modules:

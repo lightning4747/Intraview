@@ -76,9 +76,15 @@ export default function TurnstileWidget({ resetKey, onToken }: TurnstileWidgetPr
   onTokenRef.current = onToken;
 
   const [loadError, setLoadError] = useState('');
-  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || DEV_TEST_SITE_KEY;
+  const configuredSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
+  const bypassLocalDev = !configuredSiteKey && import.meta.env.DEV;
+  const siteKey = configuredSiteKey || DEV_TEST_SITE_KEY;
 
   useEffect(() => {
+    if (bypassLocalDev) {
+      onTokenRef.current('dev-turnstile-token');
+      return;
+    }
     let cancelled = false;
     setLoadError('');
 
@@ -110,14 +116,36 @@ export default function TurnstileWidget({ resetKey, onToken }: TurnstileWidgetPr
         widgetIdRef.current = null;
       }
     };
-  }, [siteKey]);
+  }, [bypassLocalDev, siteKey]);
 
   useEffect(() => {
+    if (bypassLocalDev) {
+      onTokenRef.current('dev-turnstile-token');
+      return;
+    }
     if (resetKey > 0 && widgetIdRef.current && window.turnstile) {
       onTokenRef.current('');
       window.turnstile.reset(widgetIdRef.current);
     }
-  }, [resetKey]);
+  }, [bypassLocalDev, resetKey]);
+
+  if (bypassLocalDev) {
+    return (
+      <p
+        style={{
+          margin: 0,
+          padding: '8px 12px',
+          border: '1.5px solid #111111',
+          borderRadius: '8px',
+          background: '#EDEDE7',
+          font: "600 12px/1.4 'JetBrains Mono', monospace",
+          color: '#55554F',
+        }}
+      >
+        TURNSTILE TEST MODE (LOCAL DEV)
+      </p>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
