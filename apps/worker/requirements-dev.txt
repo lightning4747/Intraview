@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest-cov==6.0.0
+hypothesis==6.124.2
+import-linter==2.1

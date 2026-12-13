@@ -1,0 +1,47 @@
+name: Extended Verification
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-extended-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-extended:
+    name: Concurrency Repeats, Fuzzing & Failure Injection
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+
+      - name: Run Testcontainers failure-injection suite
+        run: make test-failure
+
+      - name: Run repeated concurrency race checks (5x)
+        working-directory: apps/api
+        run: go test -race -count=5 -v -run 'TestConcurrency' ./internal/infrastructure/postgres/...
+
+      - name: Run bounded fuzz targets (if defined)
+        working-directory: apps/api
+        run: |
+          set -euo pipefail
+          if grep -rq 'func FuzzVerifyRequest' ./internal/infrastructure/security; then
+            go test -fuzz=FuzzVerifyRequest -fuzztime=10s ./internal/infrastructure/security
+          fi
+          if grep -rq 'func FuzzNormalizeEmail' ./internal/domain; then
+            go test -fuzz=FuzzNormalizeEmail -fuzztime=10s ./internal/domain
+          fi
+          if grep -rq 'func FuzzParseAndValidateLLMJSON' ./internal/infrastructure/llm; then
+            go test -fuzz=FuzzParseAndValidateLLMJSON -fuzztime=10s ./internal/infrastructure/llm
+          fi

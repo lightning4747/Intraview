@@ -1,0 +1,60 @@
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: intraview
+      POSTGRES_PASSWORD: intraview_test_password
+      POSTGRES_DB: intraview_test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U intraview -d intraview_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  migrate-test:
+    image: golang:1.26-alpine
+    working_dir: /src
+    volumes:
+      - ../apps/api:/src
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://intraview:intraview_test_password@postgres-test:5432/intraview_test?sslmode=disable
+    command: >
+      sh -c "go run github.com/pressly/goose/v3/cmd/goose@v3.24.0
+      -dir internal/infrastructure/postgres/migrations up"
+    restart: "no"
+
+  fake-providers:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - ../tests/e2e/fake_providers.py:/app/fake_providers.py:ro
+    command: python fake_providers.py
+
+  api-test:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      migrate-test:
+        condition: service_completed_successfully
+      fake-providers:
+        condition: service_started
+    ports:
+      - "18080:8080"
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://intraview:intraview_test_password@postgres-test:5432/intraview_test?sslmode=disable
+      DATABASE_DIRECT: "true"
+      INTERNAL_HMAC_SECRET: test-internal-hmac-secret-0123456789
+      ALLOWED_ORIGINS: http://localhost:5173
+      COOKIE_SECURE: "false"
+      TURNSTILE_TEST_MODE: "true"
+      OPENROUTER_API_KEY: fake-openrouter-key
+      OPENROUTER_ENDPOINT: http://fake-providers:19000/chat/completions
+      OTEL_SERVICE_NAME: intraview-api-test

@@ -1,0 +1,34 @@
+{
+  "vectors": [
+    {
+      "name": "valid_parse_post",
+      "secret": "test-shared-hmac-secret-0123456789abcdef",
+      "timestamp": 1765500000,
+      "method": "POST",
+      "path": "/internal/parse",
+      "body": "{\"filename\":\"resume.pdf\"}",
+      "expected_body_sha256": "3d9d89c4646fa96ae64896a924fce601c720782b541e4907eb5a0fc9e3d01cf8",
+      "expected_signature": "0a6fd4df229d60cbf97ab761a9be019c07f5d74d2ec09998a6bd8ec94a4744c5"
+    },
+    {
+      "name": "valid_heartbeat_unicode",
+      "secret": "test-shared-hmac-secret-0123456789abcdef",
+      "timestamp": 1765500045,
+      "method": "POST",
+      "path": "/internal/interviews/11111111-1111-1111-1111-111111111111/heartbeat",
+      "body": "{\"transcript\":[{\"questionIndex\":0,\"question\":\"Why Go?\",\"answer\":\"Low GC latency \u2014 simple concurrency.\"}],\"answerCount\":1,\"durationSeconds\":42}",
+      "expected_body_sha256": "183fe5c1d8383b4bbb7e107a2341b40a2c648250ded5dd6ee6d235b5e9082da6",
+      "expected_signature": "c36714a02fd1d5e8f9b4567fa0cbea3e7901285081581ef06a5826a8a119f36e"
+    },
+    {
+      "name": "valid_empty_body_started",
+      "secret": "test-shared-hmac-secret-0123456789abcdef",
+      "timestamp": 1765500010,
+      "method": "POST",
+      "path": "/internal/interviews/11111111-1111-1111-1111-111111111111/started",
+      "body": "",
+      "expected_body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expected_signature": "ee2627e33a9f2c5ef253ca65198f50505303995100e7328a00d7e2f71aee3a44"
+    }
+  ]
+}

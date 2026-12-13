@@ -13,3 +13,56 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["tests/*"]
+
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "Worker layered architecture"
+type = "layers"
+layers = [
+    "app.main",
+    "app.voice",
+    "app.documents | app.security | app.config",
+]
+
+[[tool.importlinter.contracts]]
+name = "Leaf modules independence"
+type = "independence"
+modules = [
+    "app.documents",
+    "app.security",
+    "app.config",
+]
+
+[[tool.importlinter.contracts]]
+name = "Voice cannot import documents or main"
+type = "forbidden"
+source_modules = [
+    "app.voice",
+]
+forbidden_modules = [
+    "app.documents",
+    "app.main",
+]
+
+[[tool.importlinter.contracts]]
+name = "answer_checks pure stdlib leaf"
+type = "forbidden"
+source_modules = [
+    "app.voice.answer_checks",
+]
+forbidden_modules = [
+    "app.config",
+    "app.documents",
+    "app.security",
+    "app.main",
+    "app.voice.agent",
+    "app.voice.stt_factory",
+    "app.voice.tts_factory",
+    "app.voice.llm_openrouter",
+]

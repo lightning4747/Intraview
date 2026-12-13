@@ -1,0 +1,100 @@
+rules:
+  - id: intraview-no-dangerously-set-inner-html
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Do not use dangerouslySetInnerHTML; render untrusted model/user output as React text nodes only.
+    pattern-either:
+      - pattern: <$EL dangerouslySetInnerHTML={...} />
+      - pattern: <$EL ... dangerouslySetInnerHTML={...} ...>...</$EL>
+      - pattern: "{ dangerouslySetInnerHTML: ... }"
+
+  - id: intraview-no-insecure-tls-go
+    languages: [go]
+    severity: ERROR
+    message: Never disable TLS certificate verification.
+    pattern: "InsecureSkipVerify: true"
+
+  - id: intraview-no-insecure-tls-python
+    languages: [python]
+    severity: ERROR
+    message: Never disable TLS certificate verification in httpx/requests.
+    pattern-either:
+      - pattern: httpx.AsyncClient(..., verify=False, ...)
+      - pattern: httpx.Client(..., verify=False, ...)
+      - pattern: requests.$METHOD(..., verify=False, ...)
+
+  - id: intraview-no-shell-subprocess-python
+    languages: [python]
+    severity: ERROR
+    message: Do not execute subprocesses through a shell or os.system.
+    pattern-either:
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+      - pattern: os.system(...)
+
+  - id: intraview-no-shell-exec-go
+    languages: [go]
+    severity: ERROR
+    message: Do not execute shell commands from Go application code.
+    pattern-either:
+      - pattern: exec.Command("sh", "-c", ...)
+      - pattern: exec.Command("/bin/sh", "-c", ...)
+      - pattern: exec.Command("bash", "-c", ...)
+
+  - id: intraview-no-raw-sql-concat-go
+    languages: [go]
+    severity: ERROR
+    message: Use sqlc parameterized queries instead of fmt.Sprintf SQL construction.
+    paths:
+      exclude:
+        - "*_test.go"
+    pattern-either:
+      - pattern: $DB.Exec($CTX, fmt.Sprintf(...), ...)
+      - pattern: $DB.Query($CTX, fmt.Sprintf(...), ...)
+      - pattern: $DB.QueryRow($CTX, fmt.Sprintf(...), ...)
+
+  - id: intraview-no-pii-in-logs-go
+    languages: [go]
+    severity: ERROR
+    message: Never log raw resume text, transcripts, or passwords.
+    paths:
+      exclude:
+        - "*_test.go"
+    pattern-either:
+      - pattern: $LOG.$LVL(..., "extracted_text", ...)
+      - pattern: $LOG.$LVL(..., "extractedText", ...)
+      - pattern: $LOG.$LVL(..., "transcript", ...)
+      - pattern: $LOG.$LVL(..., "password", ...)
+      - pattern: $LOG.$LVL(..., "password_hash", ...)
+
+  - id: intraview-no-direct-llm-outside-adapter-go
+    languages: [go]
+    severity: ERROR
+    message: Direct LLM provider endpoints are restricted to internal/infrastructure/llm/.
+    paths:
+      exclude:
+        - apps/api/internal/infrastructure/llm/
+        - "*_test.go"
+    pattern-regex: "https://(openrouter\\.ai|api\\.groq\\.com)"
+
+  - id: intraview-no-direct-llm-outside-adapter-python
+    languages: [python]
+    severity: ERROR
+    message: Direct LLM provider endpoints are restricted to app/voice/.
+    paths:
+      exclude:
+        - apps/worker/app/voice/
+        - "test_*.py"
+    pattern-regex: "https://(openrouter\\.ai|api\\.groq\\.com)"
+
+  - id: intraview-http-client-must-have-timeout-go
+    languages: [go]
+    severity: WARNING
+    message: Never use http.DefaultClient or bare &http.Client{} without an explicit Timeout.
+    paths:
+      exclude:
+        - "*_test.go"
+    pattern-either:
+      - pattern: http.DefaultClient
+      - pattern: http.Get(...)
+      - pattern: http.Post(...)
+      - pattern: "&http.Client{}"

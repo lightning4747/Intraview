@@ -1,14 +1,30 @@
 # Failure Injection & Concurrency Verification
 
-This document describes the automated Testcontainers concurrency and failure-injection suite in [`apps/api/internal/infrastructure/postgres/concurrency_failure_test.go`](../apps/api/internal/infrastructure/postgres/concurrency_failure_test.go) and how to reproduce each scenario locally.
+This document describes the automated Testcontainers concurrency and failure-injection suite in [`apps/api/internal/infrastructure/postgres/concurrency_failure_test.go`](../apps/api/internal/infrastructure/postgres/concurrency_failure_test.go), how to reproduce each scenario locally via `Makefile` targets, and how to collect verification evidence.
 
 ## Running the Suite
 
 Requires Docker (for Testcontainers `postgres:16-alpine`) and Go 1.26+:
 
 ```bash
+# Run failure-injection scenarios
+make test-failure
+
+# Run 20-goroutine concurrency & race scenarios
+make test-concurrency
+
+# Run the entire PostgreSQL integration + migration + failure-injection suite
+make test-integration
+
+# Stress test with 5x concurrency repeats, fuzzing, and failure injection
+make verify-full
+```
+
+Or run directly in `apps/api`:
+
+```bash
 cd apps/api
-go test -race -v ./internal/infrastructure/postgres/...
+go test -race -count=1 -v ./internal/infrastructure/postgres/...
 ```
 
 ## Scenarios & Verified Invariants
@@ -49,3 +65,29 @@ go test -race -v ./internal/infrastructure/postgres/...
 - **Test**: `TestFailureInjection_RollbackBetweenEnqueueAndCommit`
 - **Setup**: Inside `store.WithinTx`, debit user credits, insert `debit` ledger row, call `tx.EnqueueRoastOrImprove` (inserting into `river_job`), create `jobs` row, then return an error before `Commit`.
 - **Invariant**: PostgreSQL rolls back the entire transaction: `credit_balance` is unchanged, `credit_ledger` has `0` rows, `jobs` has `0` rows, and `river_job` has `0` rows.
+
+## Evidence Collection (Local & CI Debugging)
+
+When reproducing or diagnosing a concurrency, transaction, or retry failure:
+
+1. **Capture race & verbose Postgres test logs**:
+   ```bash
+   cd apps/api
+   go test -race -count=1 -v -run 'TestConcurrency|TestFailureInjection' ./internal/infrastructure/postgres/... | tee /tmp/pg-failure-evidence.log
+   ```
+2. **Capture isolated Docker Compose load & failure-injection logs** (using `fake-providers` on `:18081` and API on `:18080`):
+   ```bash
+   make test-env-up
+   make load-smoke
+   docker compose -f deploy/docker-compose.test.yml logs api-test worker-test > /tmp/compose-failure-evidence.log
+   ```
+3. **Inspect PostgreSQL ledger & queue invariants** in the isolated test stack (never against production):
+   ```bash
+   docker compose -f deploy/docker-compose.test.yml exec -T postgres-test \
+     psql -U intraview -d intraview_test -c "
+       SELECT id, credit_balance, deleted_at FROM users;
+       SELECT user_id, kind, delta, reference_id FROM credit_ledger ORDER BY created_at;
+       SELECT state, kind, attempt, count(*) FROM river_job GROUP BY 1,2,3;
+     "
+   make test-env-down
+   ```
