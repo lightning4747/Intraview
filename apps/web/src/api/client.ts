@@ -115,13 +115,22 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     body = JSON.stringify(options.body);
   }
 
-  const response = await fetch(path, {
+  const init: RequestInit = {
     method: options.method ?? (body !== undefined ? 'POST' : 'GET'),
     credentials: 'include',
     headers,
     body,
-    signal: options.signal,
-  });
+  };
+
+  if (options.signal !== undefined) {
+    const signal: unknown = options.signal;
+    if (typeof signal !== 'object' || signal === null || !('aborted' in signal)) {
+      throw new TypeError("Window.fetch: 'signal' member of RequestInit is not an object.");
+    }
+    init.signal = options.signal;
+  }
+
+  const response = await fetch(path, init);
 
   if (!response.ok) {
     if (response.status === 401 && !options.suppressUnauthorizedHook) {

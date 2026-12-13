@@ -724,3 +724,84 @@ test('App keeps in-flight roast on ResumePendingScreen when spending last credit
     }
   }
 });
+
+test('apiClient.enqueueRoast and enqueueImprove omit undefined signal, attach valid AbortSignal, and validate RequestInit via new Request', async () => {
+  const { apiClient } = await import('../src/api/client.ts');
+  const savedFetch = globalThis.fetch;
+
+  try {
+    const calls = [];
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url: String(url), init });
+      // Verify WebIDL RequestInit validation (throws TypeError if signal is invalid).
+      new Request('http://localhost/api/v1/test', init);
+      return new Response(JSON.stringify({ jobId: 'job-ok' }), {
+        status: 202,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+
+    // 1. Omitted (undefined) signal omits the `signal` property from RequestInit.
+    await apiClient.enqueueRoast('res-1', 'idem-roast-1');
+    await apiClient.enqueueImprove('res-1', 'idem-improve-1');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url, '/api/v1/resumes/res-1/roast');
+    assert.equal('signal' in calls[0].init, false);
+    assert.equal(calls[1].url, '/api/v1/resumes/res-1/improve');
+    assert.equal('signal' in calls[1].init, false);
+
+    // 2. Real AbortSignal is attached as an AbortSignal instance and passes Request WebIDL validation.
+    const controller = new AbortController();
+    await apiClient.enqueueRoast('res-1', 'idem-roast-2', controller.signal);
+    await apiClient.enqueueImprove('res-1', 'idem-improve-2', controller.signal);
+    assert.equal(calls.length, 4);
+    assert.equal('signal' in calls[2].init, true);
+    assert.ok(calls[2].init.signal instanceof AbortSignal);
+    assert.equal(calls[2].init.signal, controller.signal);
+    assert.equal('signal' in calls[3].init, true);
+    assert.ok(calls[3].init.signal instanceof AbortSignal);
+    assert.equal(calls[3].init.signal, controller.signal);
+  } finally {
+    globalThis.fetch = savedFetch;
+  }
+});
+
+test('apiClient.enqueueRoast and enqueueImprove reject non-AbortSignal defined signal with TypeError before calling fetch', async () => {
+  const { apiClient } = await import('../src/api/client.ts');
+  const savedFetch = globalThis.fetch;
+
+  try {
+    let fetchCalls = 0;
+    globalThis.fetch = async () => {
+      fetchCalls += 1;
+      return new Response(JSON.stringify({ jobId: 'should-not-happen' }), {
+        status: 202,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+
+    // Simulate stale 4-arg caller passing idempotencyKey string into 3rd (signal) parameter.
+    await assert.rejects(
+      () => apiClient.enqueueRoast('res-1', 'mild', 'stale-idempotency-key'),
+      TypeError,
+    );
+    await assert.rejects(
+      () => apiClient.enqueueImprove('res-1', 'idem-1', 'not-a-signal'),
+      TypeError,
+    );
+
+    // Explicitly passing null as signal must also throw TypeError before calling fetch.
+    await assert.rejects(
+      () => apiClient.enqueueRoast('res-1', 'idem-2', null),
+      TypeError,
+    );
+    await assert.rejects(
+      () => apiClient.enqueueImprove('res-1', 'idem-3', null),
+      TypeError,
+    );
+
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.fetch = savedFetch;
+  }
+});
