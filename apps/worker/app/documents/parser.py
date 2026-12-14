@@ -17,6 +17,8 @@ MAX_DOCUMENT_BYTES = 5 * 1024 * 1024  # 5 MiB
 MAX_DOCX_ENTRIES = 200
 MAX_DOCX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024  # 25 MiB
 MAX_DOCX_COMPRESSION_RATIO = 100
+MAX_PDF_PAGES = 40
+MAX_EXTRACTED_CHARS = 200_000
 DEFAULT_PARSE_TIMEOUT_SECONDS = 10.0
 
 PDF_MAGIC = b"%PDF-"
@@ -119,8 +121,22 @@ def extract_text_in_process(data: bytes) -> str:
 def _extract_pdf_text(data: bytes) -> str:
     try:
         reader = PdfReader(io.BytesIO(data))
-        pages = [(page.extract_text() or "").strip() for page in reader.pages]
-        return "\n".join(part for part in pages if part).strip()
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise DocumentValidationError(f"PDF exceeds maximum page count ({MAX_PDF_PAGES})")
+        pages: list[str] = []
+        total_chars = 0
+        for page in reader.pages:
+            part = (page.extract_text() or "").strip()
+            if part:
+                total_chars += len(part)
+                if total_chars > MAX_EXTRACTED_CHARS:
+                    raise DocumentValidationError(
+                        "PDF extracted text exceeds maximum allowed length"
+                    )
+                pages.append(part)
+        return "\n".join(pages).strip()
+    except DocumentValidationError:
+        raise
     except Exception as err:
         raise DocumentValidationError(f"Failed to parse PDF: {err}") from err
 
@@ -172,9 +188,28 @@ def _extract_docx_text(data: bytes) -> str:
                 cells = [c for c in cells if c]
                 if cells:
                     parts.append(" | ".join(cells))
-        return "\n".join(parts).strip()
+        combined = "\n".join(parts).strip()
+        if len(combined) > MAX_EXTRACTED_CHARS:
+            raise DocumentValidationError("DOCX extracted text exceeds maximum allowed length")
+        return combined
+    except DocumentValidationError:
+        raise
     except Exception as err:
         raise DocumentValidationError(f"Failed to parse DOCX: {err}") from err
+
+
+def _limit_subprocess_resources(timeout_seconds: float) -> None:
+    """Apply POSIX CPU, file-write, and file-descriptor limits in parser child process."""
+    try:
+        import resource
+
+        cpu_limit = max(2, int(timeout_seconds) + 2)
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu_limit, cpu_limit))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+        resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
+    except Exception:
+        # Platform may not support all resource limits (e.g., non-POSIX).
+        pass
 
 
 def parse_document(
@@ -185,16 +220,24 @@ def parse_document(
     detect_document_kind(data)
 
     worker_root = str(Path(__file__).resolve().parents[2])
-    env = os.environ.copy()
-    existing_pp = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{worker_root}{os.pathsep}{existing_pp}" if existing_pp else worker_root
+    env = {
+        "PYTHONPATH": worker_root,
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "LANG": "C.UTF-8",
+    }
 
+    preexec = (
+        (lambda: _limit_subprocess_resources(timeout_seconds))
+        if os.name == "posix"
+        else None
+    )
     proc = subprocess.Popen(
         [sys.executable, "-m", "app.documents.parser", "--worker"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         env=env,
+        preexec_fn=preexec,
     )
     try:
         stdout, stderr = proc.communicate(input=data, timeout=timeout_seconds)

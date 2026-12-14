@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	interfaceshttp "github.com/bow/intraview/apps/api/internal/interfaces/http"
+	"github.com/bow/intraview/apps/api/internal/domain"
 )
 
 const (
@@ -32,7 +32,7 @@ type Config struct {
 	Now        func() time.Time
 }
 
-// Client implements domain.LiveKitClient and http.LiveKitWebhookVerifier.
+// Client implements domain.LiveKitClient and webhook verification.
 type Client struct {
 	wsURL      string
 	httpURL    string
@@ -216,43 +216,43 @@ type webhookPayload struct {
 }
 
 // VerifyWebhook verifies LiveKit's Authorization JWT and SHA-256 body digest.
-func (c *Client) VerifyWebhook(r *http.Request) (interfaceshttp.LiveKitWebhookEvent, error) {
+func (c *Client) VerifyWebhook(r *http.Request) (domain.LiveKitWebhookEvent, error) {
 	if c.apiKey == "" || c.apiSecret == "" {
-		return interfaceshttp.LiveKitWebhookEvent{}, errors.New("livekit webhook credentials not configured")
+		return domain.LiveKitWebhookEvent{}, errors.New("livekit webhook credentials not configured")
 	}
 	authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
 	if authHeader == "" {
-		return interfaceshttp.LiveKitWebhookEvent{}, errors.New("missing authorization header")
+		return domain.LiveKitWebhookEvent{}, errors.New("missing authorization header")
 	}
 	tokenStr := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxWebhookBytes))
 	if err != nil {
-		return interfaceshttp.LiveKitWebhookEvent{}, err
+		return domain.LiveKitWebhookEvent{}, err
 	}
 
 	var claims webhookClaims
 	if err := verifyHS256JWT(c.apiSecret, tokenStr, &claims); err != nil {
-		return interfaceshttp.LiveKitWebhookEvent{}, err
+		return domain.LiveKitWebhookEvent{}, err
 	}
 	if claims.Iss != c.apiKey {
-		return interfaceshttp.LiveKitWebhookEvent{}, errors.New("invalid webhook issuer")
+		return domain.LiveKitWebhookEvent{}, errors.New("invalid webhook issuer")
 	}
 	if claims.Exp > 0 && c.now().UTC().Unix() > claims.Exp+30 {
-		return interfaceshttp.LiveKitWebhookEvent{}, errors.New("expired webhook token")
+		return domain.LiveKitWebhookEvent{}, errors.New("expired webhook token")
 	}
 
 	sum := sha256.Sum256(body)
 	expectedDigest := base64.StdEncoding.EncodeToString(sum[:])
 	if !hmac.Equal([]byte(claims.SHA256), []byte(expectedDigest)) {
-		return interfaceshttp.LiveKitWebhookEvent{}, errors.New("webhook body sha256 mismatch")
+		return domain.LiveKitWebhookEvent{}, errors.New("webhook body sha256 mismatch")
 	}
 
 	var payload webhookPayload
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return interfaceshttp.LiveKitWebhookEvent{}, fmt.Errorf("decode webhook payload: %w", err)
+		return domain.LiveKitWebhookEvent{}, fmt.Errorf("decode webhook payload: %w", err)
 	}
-	return interfaceshttp.LiveKitWebhookEvent{
+	return domain.LiveKitWebhookEvent{
 		Event:    payload.Event,
 		RoomName: payload.Room.Name,
 	}, nil

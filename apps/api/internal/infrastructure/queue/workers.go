@@ -22,7 +22,11 @@ import (
 	"github.com/bow/intraview/apps/api/internal/infrastructure/postgres/gen"
 )
 
-const llmCacheTTL = 24 * time.Hour
+const (
+	llmCacheTTL         = 24 * time.Hour
+	llmCachePromptVer   = "v1"
+	llmCacheSchemaVer   = "v1"
+)
 
 func extractTraceContext(ctx context.Context, traceparent string) context.Context {
 	if traceparent == "" {
@@ -33,12 +37,20 @@ func extractTraceContext(ctx context.Context, traceparent string) context.Contex
 	})
 }
 
-func computeLLMCacheKey(resumeText, action string) string {
+func computeLLMCacheKey(userID, resumeText, action, modelName string) string {
 	normalized := strings.Join(strings.Fields(strings.TrimSpace(resumeText)), " ")
 	h := sha256.New()
+	h.Write([]byte(userID))
+	h.Write([]byte("|"))
 	h.Write([]byte(normalized))
 	h.Write([]byte("|"))
 	h.Write([]byte(action))
+	h.Write([]byte("|"))
+	h.Write([]byte(modelName))
+	h.Write([]byte("|"))
+	h.Write([]byte(llmCachePromptVer))
+	h.Write([]byte("|"))
+	h.Write([]byte(llmCacheSchemaVer))
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -86,14 +98,31 @@ func (w *RoastImproveWorker) Work(ctx context.Context, job *river.Job[RoastImpro
 		return w.handleFailure(ctx, job, err)
 	}
 
-	cacheKey := computeLLMCacheKey(resume.ExtractedText, job.Args.Action)
-	if cached, err := w.q.GetLLMCache(ctx, cacheKey); err == nil {
-		if _, err := w.q.CompleteJob(ctx, gen.CompleteJobParams{
+	userUUID, err := uuid.Parse(job.Args.UserID)
+	if err != nil {
+		return fmt.Errorf("invalid user id: %w", err)
+	}
+
+	modelHint := "default"
+	if mp, ok := w.llm.(interface{ PrimaryModel() string }); ok && mp.PrimaryModel() != "" {
+		modelHint = mp.PrimaryModel()
+	}
+
+	cacheKey := computeLLMCacheKey(job.Args.UserID, resume.ExtractedText, job.Args.Action, modelHint)
+	if cached, err := w.q.GetLLMCache(ctx, gen.GetLLMCacheParams{
+		CacheKey: cacheKey,
+		UserID:   userUUID,
+	}); err == nil {
+		rows, err := w.q.CompleteJob(ctx, gen.CompleteJobParams{
 			ID:            jobUUID,
 			ModelUsed:     "cache",
 			ResultPayload: cached.Result,
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		if rows == 0 {
+			return nil
 		}
 		w.logger.InfoContext(ctx, "job completed from cache",
 			"job_id", job.Args.JobID,
@@ -130,17 +159,22 @@ func (w *RoastImproveWorker) Work(ctx context.Context, job *river.Job[RoastImpro
 		return w.handleFailure(ctx, job, err)
 	}
 
-	if _, err := w.q.CompleteJob(ctx, gen.CompleteJobParams{
+	rows, err := w.q.CompleteJob(ctx, gen.CompleteJobParams{
 		ID:            jobUUID,
 		ModelUsed:     modelUsed,
 		ResultPayload: payload,
-	}); err != nil {
+	})
+	if err != nil {
 		return err
+	}
+	if rows == 0 {
+		return nil
 	}
 
 	// Best-effort cache write; job is already completed.
 	_ = w.q.UpsertLLMCache(ctx, gen.UpsertLLMCacheParams{
 		CacheKey:  cacheKey,
+		UserID:    userUUID,
 		Result:    payload,
 		ExpiresAt: time.Now().UTC().Add(llmCacheTTL),
 	})
@@ -213,22 +247,8 @@ func NewInterviewWatchdogWorker(store domain.Store, q *gen.Queries, logger *slog
 
 func (w *InterviewWatchdogWorker) Work(ctx context.Context, job *river.Job[InterviewWatchdogArgs]) error {
 	ctx = extractTraceContext(ctx, job.Args.Traceparent)
-	interviewUUID, err := uuid.Parse(job.Args.InterviewID)
-	if err != nil {
+	if _, err := uuid.Parse(job.Args.InterviewID); err != nil {
 		return fmt.Errorf("invalid interview id: %w", err)
-	}
-
-	iv, err := w.q.GetInterviewByIDInternal(ctx, interviewUUID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		return err
-	}
-
-	status := domain.InterviewStatus(iv.Status)
-	if status != domain.InterviewCreated && status != domain.InterviewWaitingForWorker {
-		return nil
 	}
 
 	cost, err := domain.CreditCost(domain.ActionInterview)
@@ -237,7 +257,7 @@ func (w *InterviewWatchdogWorker) Work(ctx context.Context, job *river.Job[Inter
 	}
 
 	return w.store.WithinTx(ctx, func(tx domain.Tx) error {
-		_, moved, err := tx.TransitionInterviewStatus(ctx, job.Args.InterviewID, status, domain.InterviewFailedNoWorker)
+		iv, moved, err := tx.ExpireUnstartedInterview(ctx, job.Args.InterviewID)
 		if err != nil || !moved {
 			return err
 		}
@@ -245,11 +265,11 @@ func (w *InterviewWatchdogWorker) Work(ctx context.Context, job *river.Job[Inter
 		if err != nil || !movedRefund {
 			return err
 		}
-		_, err = application.RefundTx(ctx, tx, job.Args.InterviewID, iv.UserID.String(), cost, "interview worker did not join in time")
+		_, err = application.RefundTx(ctx, tx, job.Args.InterviewID, iv.UserID, cost, "interview worker did not join in time")
 		if err == nil {
 			w.logger.InfoContext(ctx, "interview watchdog refunded",
 				"interview_id", job.Args.InterviewID,
-				"user_id", iv.UserID.String(),
+				"user_id", iv.UserID,
 			)
 		}
 		return err
@@ -270,38 +290,47 @@ func NewInterviewReaperWorker(store domain.Store, q *gen.Queries, logger *slog.L
 
 func (w *InterviewReaperWorker) Work(ctx context.Context, job *river.Job[InterviewReaperArgs]) error {
 	ctx = extractTraceContext(ctx, job.Args.Traceparent)
-	interviewUUID, err := uuid.Parse(job.Args.InterviewID)
-	if err != nil {
+	if _, err := uuid.Parse(job.Args.InterviewID); err != nil {
 		return fmt.Errorf("invalid interview id: %w", err)
 	}
 
-	iv, err := w.q.GetInterviewByIDInternal(ctx, interviewUUID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+	// Handle both LIVE interviews (move to FINALIZING + enqueue) and unstarted interviews
+	// that remained in CREATED/WAITING_FOR_WORKER after watchdog retries were exhausted.
+	return w.store.WithinTx(ctx, func(tx domain.Tx) error {
+		if iv, moved, err := tx.MoveLiveToFinalizing(ctx, job.Args.InterviewID); err != nil {
+			return err
+		} else if moved {
+			if err := tx.EnqueueFinalizeInterview(ctx, job.Args.InterviewID, job.Args.Traceparent); err != nil {
+				return err
+			}
+			w.logger.InfoContext(ctx, "interview reaper moved LIVE to FINALIZING",
+				"interview_id", job.Args.InterviewID,
+				"user_id", iv.UserID,
+			)
 			return nil
 		}
-		return err
-	}
-	if domain.InterviewStatus(iv.Status) != domain.InterviewLive {
+
+		iv, expired, err := tx.ExpireUnstartedInterview(ctx, job.Args.InterviewID)
+		if err != nil || !expired {
+			return err
+		}
+		_, movedRefund, err := tx.TransitionInterviewStatus(ctx, job.Args.InterviewID, domain.InterviewFailedNoWorker, domain.InterviewRefunded)
+		if err != nil || !movedRefund {
+			return err
+		}
+		cost, err := domain.CreditCost(domain.ActionInterview)
+		if err != nil {
+			cost = 3
+		}
+		if _, err := application.RefundTx(ctx, tx, job.Args.InterviewID, iv.UserID, cost, "interview reaper expired unstarted interview"); err != nil {
+			return err
+		}
+		w.logger.InfoContext(ctx, "interview reaper refunded unstarted interview",
+			"interview_id", job.Args.InterviewID,
+			"user_id", iv.UserID,
+		)
 		return nil
-	}
-
-	_, moved, err := w.store.MoveLiveToFinalizing(ctx, job.Args.InterviewID)
-	if err != nil || !moved {
-		return err
-	}
-
-	if err := w.store.WithinTx(ctx, func(tx domain.Tx) error {
-		return tx.EnqueueFinalizeInterview(ctx, job.Args.InterviewID, job.Args.Traceparent)
-	}); err != nil {
-		return err
-	}
-
-	w.logger.InfoContext(ctx, "interview reaper moved LIVE to FINALIZING",
-		"interview_id", job.Args.InterviewID,
-		"user_id", iv.UserID.String(),
-	)
-	return nil
+	})
 }
 
 // FinalizeInterviewWorker scores interviews with >=1 answer or refunds zero-answer disconnects.

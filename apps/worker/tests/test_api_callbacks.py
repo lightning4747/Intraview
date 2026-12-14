@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.main import create_app
 from app.security.hmac_auth import (
+    NONCE_HEADER,
     SIGNATURE_HEADER,
     TIMESTAMP_HEADER,
     sign_request,
@@ -29,10 +30,12 @@ async def test_api_callback_client_signs_started_heartbeat_and_complete() -> Non
         verify_hmac_headers(
             secret=TEST_SECRET,
             timestamp_header=request.headers.get(TIMESTAMP_HEADER),
+            nonce_header=request.headers.get(NONCE_HEADER),
             signature_header=request.headers.get(SIGNATURE_HEADER),
             method=request.method,
             path=request.url.path,
             body=body,
+            require_nonce=True,
         )
         payload = json.loads(body.decode("utf-8")) if body else None
         recorded.append((request.url.path, payload))

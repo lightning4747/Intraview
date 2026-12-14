@@ -24,6 +24,12 @@ SET status = $3
 WHERE id = $1 AND status = $2
 RETURNING id, user_id, resume_id, livekit_room_name, status, transcript, evaluation_scores, answer_count, duration_seconds, live_at, created_at, ended_at;
 
+-- name: ExpireUnstartedInterview :one
+UPDATE interviews
+SET status = 'FAILED_NO_WORKER', ended_at = now()
+WHERE id = $1 AND status IN ('CREATED', 'WAITING_FOR_WORKER')
+RETURNING id, user_id, resume_id, livekit_room_name, status, transcript, evaluation_scores, answer_count, duration_seconds, live_at, created_at, ended_at;
+
 -- name: MarkInterviewLive :one
 UPDATE interviews
 SET status = 'LIVE', live_at = now()
@@ -33,7 +39,8 @@ RETURNING id, user_id, resume_id, livekit_room_name, status, transcript, evaluat
 -- name: UpdateInterviewHeartbeat :execrows
 UPDATE interviews
 SET transcript = $2, answer_count = $3, duration_seconds = $4
-WHERE id = $1 AND status = 'LIVE';
+WHERE id = $1 AND status = 'LIVE'
+  AND (answer_count < $3 OR (answer_count = $3 AND duration_seconds <= $4));
 
 -- name: CompleteInterviewToFinalizing :one
 UPDATE interviews

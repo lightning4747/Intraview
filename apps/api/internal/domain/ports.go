@@ -61,6 +61,9 @@ type Tx interface {
 
 	CreateInterview(ctx context.Context, interview Interview) (Interview, error)
 	TransitionInterviewStatus(ctx context.Context, interviewID string, from, to InterviewStatus) (Interview, bool, error)
+	ExpireUnstartedInterview(ctx context.Context, interviewID string) (Interview, bool, error)
+	CompleteInterviewToFinalizing(ctx context.Context, interviewID string, transcript []byte, answerCount, durationSeconds int) (Interview, bool, error)
+	MoveLiveToFinalizing(ctx context.Context, interviewID string) (Interview, bool, error)
 	FinalizeInterviewCompleted(ctx context.Context, interviewID string, scores []byte) (Interview, bool, error)
 	FinalizeInterviewAbandoned(ctx context.Context, interviewID string) (Interview, bool, error)
 
@@ -122,6 +125,11 @@ type InterviewPlan struct {
 	Identity    string            `json:"identity"`
 	Questions   []LiveKitQuestion `json:"questions"`
 	MaxMinutes  int               `json:"maxMinutes"`
+}
+
+type LiveKitWebhookEvent struct {
+	Event    string
+	RoomName string
 }
 
 type LiveKitClient interface {

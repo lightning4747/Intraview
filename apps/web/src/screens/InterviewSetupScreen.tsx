@@ -25,9 +25,9 @@ export interface InterviewSetupScreenProps {
 }
 
 const lengths = [
-  { label: '15 min', minutes: 15, questionCount: 5 },
-  { label: '30 min', minutes: 30, questionCount: 8 },
-  { label: '45 min', minutes: 45, questionCount: 10 },
+  { label: '5 min', minutes: 5, questionCount: 3 },
+  { label: '8 min', minutes: 8, questionCount: 5 },
+  { label: '10 min', minutes: 10, questionCount: 7 },
 ] as const;
 
 const styles = [

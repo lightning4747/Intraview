@@ -96,10 +96,9 @@ test-failure: ## Run Testcontainers failure-injection tests (requires Docker)
 	cd $(API_DIR) && $(GO) test -race -count=1 -v -run 'TestFailureInjection' ./internal/infrastructure/postgres/...
 
 check-generated: ## Verify sqlc generated code and OpenAPI schema are up to date
-	cd $(API_DIR) && $(SQLC) vet && $(SQLC) generate
+	cd $(API_DIR) && $(SQLC) vet && $(SQLC) diff
 	cd $(API_DIR) && $(GO) run ./cmd/openapi > /tmp/intraview-openapi.json
 	@diff -u apps/api/openapi.json /tmp/intraview-openapi.json || (echo "Run 'make gen-openapi' to update apps/api/openapi.json"; exit 1)
-	git diff --exit-code -- $(API_DIR)/internal/infrastructure/postgres/gen $(API_DIR)/openapi.json
 
 gen-openapi: ## Export OpenAPI 3.1 spec from Go Huma router
 	cd $(API_DIR) && $(GO) run ./cmd/openapi > openapi.json

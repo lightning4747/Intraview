@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/bow/intraview/apps/api/internal/application"
+	"github.com/bow/intraview/apps/api/internal/domain"
 )
 
 // Config holds HTTP interface and security middleware settings.
@@ -29,10 +30,7 @@ type ReadinessChecker interface {
 }
 
 // LiveKitWebhookEvent represents a verified LiveKit webhook payload.
-type LiveKitWebhookEvent struct {
-	Event    string
-	RoomName string
-}
+type LiveKitWebhookEvent = domain.LiveKitWebhookEvent
 
 // LiveKitWebhookVerifier authenticates and parses an incoming LiveKit webhook request.
 type LiveKitWebhookVerifier interface {

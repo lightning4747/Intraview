@@ -201,10 +201,10 @@ func loadAppConfig() application.Config {
 	cfg.KillSwitches.DisableSignups = envBool("DISABLE_SIGNUPS", false)
 	cfg.KillSwitches.DisableInterviews = envBool("DISABLE_INTERVIEWS", false)
 	cfg.KillSwitches.DisableLLMJobs = envBool("DISABLE_LLM_JOBS", false)
-	cfg.DailyCaps.Signups = envInt("DAILY_SIGNUP_CAP", cfg.DailyCaps.Signups)
-	cfg.DailyCaps.Roasts = envInt("DAILY_ROAST_CAP", cfg.DailyCaps.Roasts)
-	cfg.DailyCaps.Improves = envInt("DAILY_IMPROVE_CAP", cfg.DailyCaps.Improves)
-	cfg.DailyCaps.Interviews = envInt("DAILY_INTERVIEW_CAP", cfg.DailyCaps.Interviews)
+	cfg.DailyCaps.Signups = envNonNegInt("DAILY_SIGNUP_CAP", cfg.DailyCaps.Signups)
+	cfg.DailyCaps.Roasts = envNonNegInt("DAILY_ROAST_CAP", cfg.DailyCaps.Roasts)
+	cfg.DailyCaps.Improves = envNonNegInt("DAILY_IMPROVE_CAP", cfg.DailyCaps.Improves)
+	cfg.DailyCaps.Interviews = envNonNegInt("DAILY_INTERVIEW_CAP", cfg.DailyCaps.Interviews)
 	return cfg
 }
 
@@ -227,13 +227,13 @@ func envBool(key string, fallback bool) bool {
 	return b
 }
 
-func envInt(key string, fallback int) int {
+func envNonNegInt(key string, fallback int) int {
 	v := strings.TrimSpace(os.Getenv(key))
 	if v == "" {
 		return fallback
 	}
 	n, err := strconv.Atoi(v)
-	if err != nil || n <= 0 {
+	if err != nil || n < 0 {
 		return fallback
 	}
 	return n

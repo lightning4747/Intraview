@@ -93,6 +93,10 @@ func (s *InterviewService) Start(
 		return StartInterviewResponse{}, false, err
 	}
 
+	if err := s.lk.CreateRoom(ctx, roomName, 2, 30); err != nil {
+		return StartInterviewResponse{}, false, err
+	}
+
 	outcome, err := runIdempotentDebitTx(
 		ctx,
 		s.store,
@@ -147,11 +151,9 @@ func (s *InterviewService) Start(
 	}
 	meta, _ := json.Marshal(plan)
 
-	// Create LiveKit room and dispatch agent; if dispatch fails, the 90s watchdog
+	// Dispatch agent and notify worker; if dispatch fails, the 90s watchdog
 	// will cleanly transition WAITING_FOR_WORKER/CREATED -> FAILED_NO_WORKER -> REFUNDED.
-	if err := s.lk.CreateRoom(ctx, roomName, 2, 30); err == nil {
-		_ = s.lk.DispatchAgent(ctx, roomName, meta)
-	}
+	_ = s.lk.DispatchAgent(ctx, roomName, meta)
 	_ = s.worker.JoinInterview(ctx, interviewID, roomName, plan)
 	_, _, _ = s.store.TransitionInterviewStatus(ctx, interviewID, domain.InterviewCreated, domain.InterviewWaitingForWorker)
 
@@ -175,11 +177,11 @@ func (s *InterviewService) CompleteFromWorker(
 	durationSeconds int,
 	traceparent string,
 ) error {
-	_, moved, err := s.store.CompleteInterviewToFinalizing(ctx, interviewID, transcript, answerCount, durationSeconds)
-	if err != nil || !moved {
-		return err
-	}
 	return s.store.WithinTx(ctx, func(tx domain.Tx) error {
+		_, moved, err := tx.CompleteInterviewToFinalizing(ctx, interviewID, transcript, answerCount, durationSeconds)
+		if err != nil || !moved {
+			return err
+		}
 		return tx.EnqueueFinalizeInterview(ctx, interviewID, traceparent)
 	})
 }
@@ -192,11 +194,11 @@ func (s *InterviewService) HandleLiveKitWebhook(ctx context.Context, roomName st
 	if interview.Status != domain.InterviewLive {
 		return nil
 	}
-	_, moved, err := s.store.MoveLiveToFinalizing(ctx, interview.ID)
-	if err != nil || !moved {
-		return err
-	}
 	return s.store.WithinTx(ctx, func(tx domain.Tx) error {
+		_, moved, err := tx.MoveLiveToFinalizing(ctx, interview.ID)
+		if err != nil || !moved {
+			return err
+		}
 		return tx.EnqueueFinalizeInterview(ctx, interview.ID, traceparent)
 	})
 }

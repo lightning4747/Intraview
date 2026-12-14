@@ -329,6 +329,15 @@ func (t *memTx) CreateInterview(_ context.Context, i domain.Interview) (domain.I
 func (t *memTx) TransitionInterviewStatus(context.Context, string, domain.InterviewStatus, domain.InterviewStatus) (domain.Interview, bool, error) {
 	return domain.Interview{}, false, nil
 }
+func (t *memTx) ExpireUnstartedInterview(context.Context, string) (domain.Interview, bool, error) {
+	return domain.Interview{}, false, nil
+}
+func (t *memTx) CompleteInterviewToFinalizing(context.Context, string, []byte, int, int) (domain.Interview, bool, error) {
+	return domain.Interview{}, false, nil
+}
+func (t *memTx) MoveLiveToFinalizing(context.Context, string) (domain.Interview, bool, error) {
+	return domain.Interview{}, false, nil
+}
 func (t *memTx) FinalizeInterviewCompleted(context.Context, string, []byte) (domain.Interview, bool, error) {
 	return domain.Interview{}, false, nil
 }

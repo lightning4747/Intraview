@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 
@@ -141,7 +142,8 @@ func (c *Client) JoinInterview(ctx context.Context, interviewID, roomName string
 
 func (c *Client) newSignedRequest(ctx context.Context, method, path, contentType string, body []byte) (*http.Request, error) {
 	ts := c.now().UTC().Unix()
-	sig, err := security.SignRequest(c.hmacSecret, ts, method, path, body)
+	nonce := uuid.NewString()
+	sig, err := security.SignRequestWithNonce(c.hmacSecret, ts, nonce, method, path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -154,6 +156,7 @@ func (c *Client) newSignedRequest(ctx context.Context, method, path, contentType
 		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Set(security.HeaderTimestamp, strconv.FormatInt(ts, 10))
+	req.Header.Set(security.HeaderNonce, nonce)
 	req.Header.Set(security.HeaderSignature, sig)
 	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
 	return req, nil

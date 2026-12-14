@@ -11,20 +11,21 @@ import (
 
 const incrementDailyUsageIfUnderCap = `-- name: IncrementDailyUsageIfUnderCap :one
 INSERT INTO daily_usage (day, resource, count)
-VALUES (current_date, $1, 1)
+SELECT current_date, $1, 1
+WHERE $2::int > 0
 ON CONFLICT (day, resource) DO UPDATE
 SET count = daily_usage.count + 1
-WHERE daily_usage.count < $2
+WHERE daily_usage.count < $2::int
 RETURNING count
 `
 
 type IncrementDailyUsageIfUnderCapParams struct {
 	Resource string `json:"resource"`
-	Count    int32  `json:"count"`
+	Cap      int32  `json:"cap"`
 }
 
 func (q *Queries) IncrementDailyUsageIfUnderCap(ctx context.Context, arg IncrementDailyUsageIfUnderCapParams) (int32, error) {
-	row := q.db.QueryRow(ctx, incrementDailyUsageIfUnderCap, arg.Resource, arg.Count)
+	row := q.db.QueryRow(ctx, incrementDailyUsageIfUnderCap, arg.Resource, arg.Cap)
 	var count int32
 	err := row.Scan(&count)
 	return count, err

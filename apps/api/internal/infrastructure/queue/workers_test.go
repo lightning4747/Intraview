@@ -56,16 +56,22 @@ func (noopLLMProvider) ScoreInterview(context.Context, string, []domain.Transcri
 	return domain.InterviewEvaluation{}, nil
 }
 
-func TestComputeLLMCacheKey_NormalizesWhitespaceAndIgnoresSpice(t *testing.T) {
-	key1 := computeLLMCacheKey("  Senior   Go \n Engineer  ", "roast")
-	key2 := computeLLMCacheKey("Senior Go Engineer", "roast")
+func TestComputeLLMCacheKey_NormalizesWhitespaceAndScopesUserAndVersion(t *testing.T) {
+	key1 := computeLLMCacheKey("user-1", "  Senior   Go \n Engineer  ", "roast", "model-a")
+	key2 := computeLLMCacheKey("user-1", "Senior Go Engineer", "roast", "model-a")
 	require.Equal(t, key1, key2)
 
-	sum := sha256.Sum256([]byte("Senior Go Engineer|roast"))
+	sum := sha256.Sum256([]byte("user-1|Senior Go Engineer|roast|model-a|" + llmCachePromptVer + "|" + llmCacheSchemaVer))
 	require.Equal(t, hex.EncodeToString(sum[:]), key1)
 
-	improveKey := computeLLMCacheKey("Senior Go Engineer", "improve")
+	improveKey := computeLLMCacheKey("user-1", "Senior Go Engineer", "improve", "model-a")
 	require.NotEqual(t, key1, improveKey)
+
+	otherUserKey := computeLLMCacheKey("user-2", "Senior Go Engineer", "roast", "model-a")
+	require.NotEqual(t, key1, otherUserKey)
+
+	otherModelKey := computeLLMCacheKey("user-1", "Senior Go Engineer", "roast", "model-b")
+	require.NotEqual(t, key1, otherModelKey)
 }
 
 func TestCleanupDeletedUsersArgs_Kind(t *testing.T) {

@@ -81,7 +81,12 @@ export function useInterviewQuery(interviewId: string | null, enabled = true) {
     enabled: Boolean(interviewId) && enabled,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      if (status === 'COMPLETED' || status === 'REFUNDED') {
+      if (
+        status === 'COMPLETED' ||
+        status === 'REFUNDED' ||
+        status === 'FAILED_NO_WORKER' ||
+        status === 'ABANDONED_DISCONNECT'
+      ) {
         return false;
       }
       return 2_000;

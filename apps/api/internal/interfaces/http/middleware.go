@@ -223,6 +223,7 @@ func HMACAuthMiddleware(secret string, nowFn func() time.Time, next http.Handler
 		nowFn = time.Now
 	}
 	const maxInternalBodyBytes = 2 << 20 // 2 MiB
+	replayCache := security.NewNonceReplayCache(time.Duration(security.MaxHMACSkewSeconds*2+5) * time.Second)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/internal/") {
 			next.ServeHTTP(w, r)
@@ -237,14 +238,16 @@ func HMACAuthMiddleware(secret string, nowFn func() time.Time, next http.Handler
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 
-		err = security.VerifyRequest(
+		err = security.VerifyRequestWithNonce(
 			secret,
 			r.Header.Get(security.HeaderTimestamp),
+			r.Header.Get(security.HeaderNonce),
 			r.Header.Get(security.HeaderSignature),
 			r.Method,
 			r.URL.Path,
 			body,
 			nowFn(),
+			replayCache,
 		)
 		if err != nil {
 			writeJSONError(w, http.StatusUnauthorized, "invalid hmac signature")

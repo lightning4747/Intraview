@@ -519,6 +519,12 @@ func (t *pgxTx) DeleteUser(ctx context.Context, userID string) error {
 	if err := t.q.DeleteIdempotencyKeysByUser(ctx, id); err != nil {
 		return err
 	}
+	if err := t.q.DeleteLLMCacheByUser(ctx, id); err != nil {
+		return err
+	}
+	if _, err := t.tx.Exec(ctx, "DELETE FROM river_job WHERE state IN ('available', 'scheduled', 'retryable', 'pending') AND args ->> 'user_id' = $1", userID); err != nil {
+		return err
+	}
 	return t.q.AnonymizeCreditLedgerByUser(ctx, uuid.NullUUID{UUID: id, Valid: true})
 }
 
@@ -601,9 +607,12 @@ func (t *pgxTx) InsertCreditLedger(ctx context.Context, id string, userID *strin
 }
 
 func (t *pgxTx) IncrementDailyUsageIfUnderCap(ctx context.Context, resource string, cap int) (int, error) {
+	if cap <= 0 {
+		return 0, domain.ErrDailyCapReached
+	}
 	count, err := t.q.IncrementDailyUsageIfUnderCap(ctx, gen.IncrementDailyUsageIfUnderCapParams{
 		Resource: resource,
-		Count:    int32(cap),
+		Cap:      int32(cap),
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -732,6 +741,56 @@ func (t *pgxTx) TransitionInterviewStatus(ctx context.Context, interviewID strin
 		Status:   string(from),
 		Status_2: string(to),
 	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.Interview{}, false, nil
+		}
+		return domain.Interview{}, false, err
+	}
+	return mapInterview(row), true, nil
+}
+
+func (t *pgxTx) ExpireUnstartedInterview(ctx context.Context, interviewID string) (domain.Interview, bool, error) {
+	iid, err := parseUUID(interviewID)
+	if err != nil {
+		return domain.Interview{}, false, err
+	}
+	row, err := t.q.ExpireUnstartedInterview(ctx, iid)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.Interview{}, false, nil
+		}
+		return domain.Interview{}, false, err
+	}
+	return mapInterview(row), true, nil
+}
+
+func (t *pgxTx) CompleteInterviewToFinalizing(ctx context.Context, interviewID string, transcript []byte, answerCount, durationSeconds int) (domain.Interview, bool, error) {
+	iid, err := parseUUID(interviewID)
+	if err != nil {
+		return domain.Interview{}, false, err
+	}
+	row, err := t.q.CompleteInterviewToFinalizing(ctx, gen.CompleteInterviewToFinalizingParams{
+		ID:              iid,
+		Transcript:      transcript,
+		AnswerCount:     int32(answerCount),
+		DurationSeconds: int32(durationSeconds),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.Interview{}, false, nil
+		}
+		return domain.Interview{}, false, err
+	}
+	return mapInterview(row), true, nil
+}
+
+func (t *pgxTx) MoveLiveToFinalizing(ctx context.Context, interviewID string) (domain.Interview, bool, error) {
+	iid, err := parseUUID(interviewID)
+	if err != nil {
+		return domain.Interview{}, false, err
+	}
+	row, err := t.q.MoveLiveToFinalizing(ctx, iid)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.Interview{}, false, nil

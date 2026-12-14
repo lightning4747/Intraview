@@ -312,15 +312,26 @@ func TestHMACAuthMiddleware(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
 
-	// Signed request -> 200.
-	sig, err := security.SignRequest(secret, now.Unix(), http.MethodPost, path, nil)
+	// Signed request with nonce -> 200.
+	nonce := "nonce-test-1"
+	sig, err := security.SignRequestWithNonce(secret, now.Unix(), nonce, http.MethodPost, path, nil)
 	require.NoError(t, err)
 	req = httptest.NewRequest(http.MethodPost, path, nil)
 	req.Header.Set(security.HeaderTimestamp, strconv.FormatInt(now.Unix(), 10))
+	req.Header.Set(security.HeaderNonce, nonce)
 	req.Header.Set(security.HeaderSignature, sig)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
+
+	// Replayed request with same nonce -> 401.
+	reqReplay := httptest.NewRequest(http.MethodPost, path, nil)
+	reqReplay.Header.Set(security.HeaderTimestamp, strconv.FormatInt(now.Unix(), 10))
+	reqReplay.Header.Set(security.HeaderNonce, nonce)
+	reqReplay.Header.Set(security.HeaderSignature, sig)
+	recReplay := httptest.NewRecorder()
+	handler.ServeHTTP(recReplay, reqReplay)
+	require.Equal(t, http.StatusUnauthorized, recReplay.Code)
 }
 
 func TestHealthzAndReadyz(t *testing.T) {

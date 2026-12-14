@@ -40,6 +40,7 @@ describe('Cloudflare Pages /api proxy function', () => {
       headers: {
         'content-type': 'application/json',
         'x-proxy-secret': 'attacker-spoof',
+        'x-forwarded-for': '198.51.100.77',
         'cf-connecting-ip': '203.0.113.9',
       },
       body: JSON.stringify({ note: 'test' }),
@@ -59,6 +60,7 @@ describe('Cloudflare Pages /api proxy function', () => {
 
     const sentHeaders = new Headers(capturedInit?.headers);
     expect(sentHeaders.get('x-proxy-secret')).toBe('real-shared-secret');
+    expect(sentHeaders.get('x-forwarded-for')).toBeNull();
     expect(sentHeaders.get('cf-connecting-ip')).toBe('203.0.113.9');
     expect(res.headers.get('set-cookie')).toContain('intraview_session=tok');
   });

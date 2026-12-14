@@ -36,6 +36,7 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
   const headers = new Headers(request.headers);
   headers.delete('host');
   headers.delete('x-proxy-secret');
+  headers.delete('x-forwarded-for');
 
   if (env.PROXY_SHARED_SECRET) {
     headers.set('X-Proxy-Secret', env.PROXY_SHARED_SECRET);

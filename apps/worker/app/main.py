@@ -69,6 +69,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     resolved_settings = settings if settings is not None else Settings()  # type: ignore[call-arg]
     application = FastAPI(title="Intraview Worker", version="0.1.0")
     application.state.settings = resolved_settings
+    from app.security.hmac_auth import NonceReplayCache
+
+    application.state.hmac_replay_cache = NonceReplayCache()
 
     @application.get("/healthz")
     async def healthz() -> dict[str, str]:

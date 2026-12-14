@@ -24,6 +24,14 @@ type Config struct {
 	InterviewWatchdog     time.Duration
 	InterviewReaper       time.Duration
 	MaxResumeBytes        int64
+	Now                   func() time.Time
+}
+
+func (c Config) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
 }
 
 func DefaultConfig() Config {

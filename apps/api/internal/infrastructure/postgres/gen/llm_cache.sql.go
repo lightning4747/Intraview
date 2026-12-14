@@ -8,6 +8,8 @@ package gen
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 const deleteExpiredLLMCache = `-- name: DeleteExpiredLLMCache :execrows
@@ -23,33 +25,66 @@ func (q *Queries) DeleteExpiredLLMCache(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const getLLMCache = `-- name: GetLLMCache :one
-SELECT cache_key, result, expires_at
-FROM llm_cache
-WHERE cache_key = $1 AND expires_at > now()
+const deleteLLMCacheByUser = `-- name: DeleteLLMCacheByUser :exec
+DELETE FROM llm_cache
+WHERE user_id = $1
 `
 
-func (q *Queries) GetLLMCache(ctx context.Context, cacheKey string) (LlmCache, error) {
-	row := q.db.QueryRow(ctx, getLLMCache, cacheKey)
-	var i LlmCache
-	err := row.Scan(&i.CacheKey, &i.Result, &i.ExpiresAt)
+func (q *Queries) DeleteLLMCacheByUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteLLMCacheByUser, userID)
+	return err
+}
+
+const getLLMCache = `-- name: GetLLMCache :one
+SELECT cache_key, user_id, result, expires_at
+FROM llm_cache
+WHERE cache_key = $1 AND user_id = $2 AND expires_at > now()
+`
+
+type GetLLMCacheParams struct {
+	CacheKey string    `json:"cache_key"`
+	UserID   uuid.UUID `json:"user_id"`
+}
+
+type GetLLMCacheRow struct {
+	CacheKey  string    `json:"cache_key"`
+	UserID    uuid.UUID `json:"user_id"`
+	Result    []byte    `json:"result"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+func (q *Queries) GetLLMCache(ctx context.Context, arg GetLLMCacheParams) (GetLLMCacheRow, error) {
+	row := q.db.QueryRow(ctx, getLLMCache, arg.CacheKey, arg.UserID)
+	var i GetLLMCacheRow
+	err := row.Scan(
+		&i.CacheKey,
+		&i.UserID,
+		&i.Result,
+		&i.ExpiresAt,
+	)
 	return i, err
 }
 
 const upsertLLMCache = `-- name: UpsertLLMCache :exec
-INSERT INTO llm_cache (cache_key, result, expires_at)
-VALUES ($1, $2, $3)
+INSERT INTO llm_cache (cache_key, user_id, result, expires_at)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (cache_key) DO UPDATE
-SET result = EXCLUDED.result, expires_at = EXCLUDED.expires_at
+SET user_id = EXCLUDED.user_id, result = EXCLUDED.result, expires_at = EXCLUDED.expires_at
 `
 
 type UpsertLLMCacheParams struct {
 	CacheKey  string    `json:"cache_key"`
+	UserID    uuid.UUID `json:"user_id"`
 	Result    []byte    `json:"result"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
 func (q *Queries) UpsertLLMCache(ctx context.Context, arg UpsertLLMCacheParams) error {
-	_, err := q.db.Exec(ctx, upsertLLMCache, arg.CacheKey, arg.Result, arg.ExpiresAt)
+	_, err := q.db.Exec(ctx, upsertLLMCache,
+		arg.CacheKey,
+		arg.UserID,
+		arg.Result,
+		arg.ExpiresAt,
+	)
 	return err
 }

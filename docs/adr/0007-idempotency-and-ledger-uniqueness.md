@@ -8,7 +8,7 @@ Every credit-consuming action (`roast` = 1, `improve` = 1, `interview` = 3) can 
 
 ## Decision
 Enforce both invariants in PostgreSQL:
-1. **Idempotency (`idempotency_keys`)**: Primary key `(user_id, key)` with `request_hash`. Concurrent identical keys block on the unique index until the first transaction commits `response_status` and `response_body`, then replay the stored response. Reusing a key with a different `request_hash` returns `409 Conflict` (`ErrIdempotencyConflict`).
+1. **Idempotency (`idempotency_keys`)**: Primary key `(user_id, key)` with `request_hash`. Concurrent identical keys block on the unique index until the first transaction commits `response_status` and `response_body`, then replay the stored response (or return `409 Conflict` via `ErrIdempotencyPending` if an identical key is still in flight). Reusing a key with a different `request_hash` returns `422 Unprocessable Entity` (`ErrIdempotencyConflict`).
 2. **Atomic debit + enqueue (`runIdempotentDebitTx`)**: Within one `pgx.Tx`: insert idempotency key -> increment `daily_usage` if under cap -> `UPDATE users SET credit_balance = credit_balance - cost WHERE credit_balance >= cost` -> insert `debit` row in `credit_ledger` -> `river.InsertTx` -> create `jobs`/`interviews` row -> store idempotency response.
 3. **Single-refund guarantee (`RefundTx`)**: `credit_ledger` has `UNIQUE(reference_id, kind)`. `RefundTx` runs `INSERT INTO credit_ledger ... ON CONFLICT (reference_id, kind) DO NOTHING` and credits `users.credit_balance` only if the insert returned a row.
 

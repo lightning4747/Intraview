@@ -147,11 +147,17 @@ func TestMigrationsAndSchemaInvariants(t *testing.T) {
 		t.Fatalf("duplicate InsertCreditLedger refund = %v; want pgx.ErrNoRows", err)
 	}
 
-	// 3. Atomic daily cap stops at cap=2.
+	// 3. Atomic daily cap stops at cap=2 and blocks cap=0 immediately.
+	if _, err := q.IncrementDailyUsageIfUnderCap(ctx, gen.IncrementDailyUsageIfUnderCapParams{
+		Resource: "roast-zero",
+		Cap:      0,
+	}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("IncrementDailyUsageIfUnderCap cap=0 = %v; want pgx.ErrNoRows", err)
+	}
 	for i := 1; i <= 2; i++ {
 		cnt, err := q.IncrementDailyUsageIfUnderCap(ctx, gen.IncrementDailyUsageIfUnderCapParams{
 			Resource: "roast",
-			Count:    2,
+			Cap:      2,
 		})
 		if err != nil || int(cnt) != i {
 			t.Fatalf("IncrementDailyUsageIfUnderCap #%d = %d, %v; want %d, nil", i, cnt, err, i)
@@ -159,7 +165,7 @@ func TestMigrationsAndSchemaInvariants(t *testing.T) {
 	}
 	_, err = q.IncrementDailyUsageIfUnderCap(ctx, gen.IncrementDailyUsageIfUnderCapParams{
 		Resource: "roast",
-		Count:    2,
+		Cap:      2,
 	})
 	if !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("IncrementDailyUsageIfUnderCap over cap = %v; want pgx.ErrNoRows", err)

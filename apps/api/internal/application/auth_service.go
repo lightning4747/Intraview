@@ -126,7 +126,7 @@ func (s *AuthService) Register(ctx context.Context, email, password, turnstileTo
 			return err
 		case existing.DeletedAt == nil:
 			return domain.ErrEmailTaken
-		case !existing.DeletedAt.Before(time.Now().UTC().Add(-30 * 24 * time.Hour)):
+		case !existing.DeletedAt.Before(s.cfg.now().UTC().Add(-30 * 24 * time.Hour)):
 			// Soft-deleted within the 30-day retention window: restore with 0 credits and no grant row.
 			createdUser, err = tx.RestoreSoftDeletedUser(ctx, existing.ID, hash)
 			return err

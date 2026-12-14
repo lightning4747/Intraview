@@ -14,8 +14,7 @@ const modulePrefix = "github.com/bow/intraview/apps/api/"
 // knownLegacyViolations tracks documented P1-1 baseline violations in docs/testing-plan.md.
 // Adding new entries is forbidden; remove entries as P1-1 completes.
 var knownLegacyViolations = map[string]bool{
-	"internal/infrastructure/livekit->internal/interfaces/http": true,
-	"internal/infrastructure/queue->internal/application":       true,
+	"internal/infrastructure/queue->internal/application": true,
 }
 
 func TestArchitectureBoundaries(t *testing.T) {

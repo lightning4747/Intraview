@@ -104,6 +104,33 @@ func (q *Queries) DeleteInterviewsByUser(ctx context.Context, userID uuid.UUID) 
 	return err
 }
 
+const expireUnstartedInterview = `-- name: ExpireUnstartedInterview :one
+UPDATE interviews
+SET status = 'FAILED_NO_WORKER', ended_at = now()
+WHERE id = $1 AND status IN ('CREATED', 'WAITING_FOR_WORKER')
+RETURNING id, user_id, resume_id, livekit_room_name, status, transcript, evaluation_scores, answer_count, duration_seconds, live_at, created_at, ended_at
+`
+
+func (q *Queries) ExpireUnstartedInterview(ctx context.Context, id uuid.UUID) (Interview, error) {
+	row := q.db.QueryRow(ctx, expireUnstartedInterview, id)
+	var i Interview
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ResumeID,
+		&i.LivekitRoomName,
+		&i.Status,
+		&i.Transcript,
+		&i.EvaluationScores,
+		&i.AnswerCount,
+		&i.DurationSeconds,
+		&i.LiveAt,
+		&i.CreatedAt,
+		&i.EndedAt,
+	)
+	return i, err
+}
+
 const finalizeInterviewAbandoned = `-- name: FinalizeInterviewAbandoned :one
 UPDATE interviews
 SET status = 'ABANDONED_DISCONNECT'
@@ -337,6 +364,7 @@ const updateInterviewHeartbeat = `-- name: UpdateInterviewHeartbeat :execrows
 UPDATE interviews
 SET transcript = $2, answer_count = $3, duration_seconds = $4
 WHERE id = $1 AND status = 'LIVE'
+  AND (answer_count < $3 OR (answer_count = $3 AND duration_seconds <= $4))
 `
 
 type UpdateInterviewHeartbeatParams struct {

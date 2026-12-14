@@ -6,6 +6,7 @@ sql:
       - "internal/infrastructure/postgres/migrations/00001_init_schema.sql"
       - "internal/infrastructure/postgres/migrations/00003_jobs_latest_index.sql"
       - "internal/infrastructure/postgres/migrations/00004_users_soft_delete.sql"
+      - "internal/infrastructure/postgres/migrations/00005_cache_user_and_heartbeat_seq.sql"
     gen:
       go:
         package: "gen"

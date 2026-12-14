@@ -60,6 +60,14 @@ func NewNonVoiceClient(cfg Config, logger *slog.Logger) *Client {
 	return newClient(cfg, false, logger)
 }
 
+// PrimaryModel returns the configured primary provider model identifier.
+func (c *Client) PrimaryModel() string {
+	if len(c.providers) == 0 {
+		return ""
+	}
+	return c.providers[0].Model
+}
+
 func newClient(cfg Config, includeGroq bool, logger *slog.Logger) *Client {
 	if logger == nil {
 		logger = slog.Default()

@@ -70,6 +70,7 @@ type LlmCache struct {
 	CacheKey  string    `json:"cache_key"`
 	Result    []byte    `json:"result"`
 	ExpiresAt time.Time `json:"expires_at"`
+	UserID    uuid.UUID `json:"user_id"`
 }
 
 type Resume struct {

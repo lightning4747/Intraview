@@ -79,6 +79,9 @@ func registerResumeRoutes(api huma.API, deps Dependencies) {
 		MaxBodyBytes:  maxBytes + (64 << 10),
 		Tags:          []string{"Resumes"},
 	}, func(ctx context.Context, input *uploadResumeInput) (*resumeResponse, error) {
+		if input != nil {
+			defer input.RawBody.RemoveAll()
+		}
 		user, ok := userFromContext(ctx)
 		if !ok {
 			return nil, MapDomainError(domain.ErrUnauthorized)

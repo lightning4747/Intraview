@@ -21,14 +21,16 @@ func TestParseResume_SignsRequestAndParsesText(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		require.NoError(t, err)
-		err = security.VerifyRequest(
+		err = security.VerifyRequestWithNonce(
 			secret,
 			r.Header.Get(security.HeaderTimestamp),
+			r.Header.Get(security.HeaderNonce),
 			r.Header.Get(security.HeaderSignature),
 			r.Method,
 			r.URL.Path,
 			body,
 			fixedNow,
+			nil,
 		)
 		require.NoError(t, err)
 		w.Header().Set("Content-Type", "application/json")
@@ -62,14 +64,16 @@ func TestJoinInterview_SignsRequest(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/internal/interviews/iv-1/join", r.URL.Path)
 		body, _ := io.ReadAll(r.Body)
-		err := security.VerifyRequest(
+		err := security.VerifyRequestWithNonce(
 			secret,
 			r.Header.Get(security.HeaderTimestamp),
+			r.Header.Get(security.HeaderNonce),
 			r.Header.Get(security.HeaderSignature),
 			r.Method,
 			r.URL.Path,
 			body,
 			fixedNow,
+			nil,
 		)
 		require.NoError(t, err)
 		w.WriteHeader(http.StatusAccepted)
