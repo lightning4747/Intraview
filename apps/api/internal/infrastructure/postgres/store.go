@@ -144,6 +144,35 @@ func (s *Store) DeleteUser(ctx context.Context, userID string) error {
 	})
 }
 
+func (s *Store) GetDailyUsage(ctx context.Context, resource string) (int, error) {
+	count, err := s.q.GetDailyUsage(ctx, resource)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return int(count), nil
+}
+
+func (s *Store) GetIdempotencyKey(ctx context.Context, userID, key string) (domain.IdempotencyRecord, error) {
+	uid, err := parseUUID(userID)
+	if err != nil {
+		return domain.IdempotencyRecord{}, err
+	}
+	row, err := s.q.GetIdempotencyKey(ctx, gen.GetIdempotencyKeyParams{
+		UserID: uid,
+		Key:    key,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.IdempotencyRecord{}, domain.ErrNotFound
+		}
+		return domain.IdempotencyRecord{}, err
+	}
+	return mapIdempotency(row), nil
+}
+
 func (s *Store) CreateSession(ctx context.Context, sess domain.Session) error {
 	uid, err := parseUUID(sess.UserID)
 	if err != nil {

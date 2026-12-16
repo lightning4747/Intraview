@@ -23,9 +23,9 @@ import (
 )
 
 const (
-	llmCacheTTL         = 24 * time.Hour
-	llmCachePromptVer   = "v1"
-	llmCacheSchemaVer   = "v1"
+	llmCacheTTL       = 24 * time.Hour
+	llmCachePromptVer = "v1"
+	llmCacheSchemaVer = "v1"
 )
 
 func extractTraceContext(ctx context.Context, traceparent string) context.Context {

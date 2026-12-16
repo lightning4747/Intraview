@@ -258,7 +258,7 @@ func TestScoreInterview_FallbackToGroqAndWrapAnswers(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	require.Equal(t, 1, eval.OverallScore)           // clamped from 0 to 1
+	require.Equal(t, 1, eval.OverallScore)            // clamped from 0 to 1
 	require.Equal(t, 10, eval.QuestionNotes[0].Score) // clamped from 15 to 10
 	var groqPayload struct {
 		Model     string        `json:"model"`

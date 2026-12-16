@@ -226,11 +226,7 @@ def parse_document(
         "LANG": "C.UTF-8",
     }
 
-    preexec = (
-        (lambda: _limit_subprocess_resources(timeout_seconds))
-        if os.name == "posix"
-        else None
-    )
+    preexec = (lambda: _limit_subprocess_resources(timeout_seconds)) if os.name == "posix" else None
     proc = subprocess.Popen(
         [sys.executable, "-m", "app.documents.parser", "--worker"],
         stdin=subprocess.PIPE,

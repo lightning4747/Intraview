@@ -57,6 +57,7 @@ jobs:
 
       - name: Run fast verification, contracts, rule tests, codegen check, and builds
         run: |
+          make format-check
           make verify-fast
           make security-rules-test
           make test-contract

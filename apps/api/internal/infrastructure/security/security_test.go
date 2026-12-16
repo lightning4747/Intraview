@@ -129,6 +129,32 @@ func TestInMemoryRateLimiter(t *testing.T) {
 	require.False(t, limiter.Allow("ip:1.2.3.4", 3, 0))
 }
 
+func TestInMemoryRateLimiter_BoundedMaxEntriesEviction(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	limiter := security.NewInMemoryRateLimiterWithMaxEntries(clock, 3)
+
+	// Exhaust k1 at t=0 so we can verify k1 is evicted when cap is reached.
+	require.True(t, limiter.Allow("k1", 1, time.Minute))
+	require.False(t, limiter.Allow("k1", 1, time.Minute))
+
+	now = now.Add(10 * time.Second)
+	require.True(t, limiter.Allow("k2", 1, time.Minute))
+
+	now = now.Add(10 * time.Second)
+	require.True(t, limiter.Allow("k3", 1, time.Minute))
+
+	// Adding k4 must evict the oldest entry (k1).
+	now = now.Add(10 * time.Second)
+	require.True(t, limiter.Allow("k4", 1, time.Minute))
+
+	// k1 was evicted, so calling Allow("k1", ...) creates a fresh bucket and succeeds.
+	require.True(t, limiter.Allow("k1", 1, time.Minute))
+}
+
 func TestHMAC_SignAndVerify(t *testing.T) {
 	t.Parallel()
 

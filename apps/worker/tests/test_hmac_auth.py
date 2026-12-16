@@ -42,6 +42,15 @@ def test_healthz_is_unsigned() -> None:
     assert resp.json() == {"status": "ok"}
 
 
+def test_openapi_and_docs_are_disabled() -> None:
+    app = create_app(Settings(internal_hmac_secret=TEST_SECRET))
+    client = TestClient(app)
+
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        resp = client.get(path)
+        assert resp.status_code == 404, f"expected 404 for {path}, got {resp.status_code}"
+
+
 def test_internal_parse_requires_hmac_headers() -> None:
     app = create_app(Settings(internal_hmac_secret=TEST_SECRET))
     client = TestClient(app)
@@ -73,9 +82,7 @@ def test_internal_parse_rejects_expired_and_future_timestamps() -> None:
     assert client.post("/internal/parse", content=body, headers=expired_headers).status_code == 401
 
     future_ts = int(time.time()) + 61
-    future_headers = sign_request(
-        TEST_SECRET, "POST", "/internal/parse", body, timestamp=future_ts
-    )
+    future_headers = sign_request(TEST_SECRET, "POST", "/internal/parse", body, timestamp=future_ts)
     assert client.post("/internal/parse", content=body, headers=future_headers).status_code == 401
 
 

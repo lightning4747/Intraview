@@ -81,6 +81,9 @@ func registerJobRoutes(api huma.API, deps Dependencies) {
 		if !ok {
 			return nil, MapDomainError(domain.ErrUnauthorized)
 		}
+		if err := enforceUserRateLimit(deps.RateLimiter, "roast", user.ID, 10, time.Minute); err != nil {
+			return nil, err
+		}
 		if strings.TrimSpace(input.IdempotencyKey) == "" {
 			return nil, huma.NewError(http.StatusBadRequest, "Idempotency-Key header is required")
 		}
@@ -115,6 +118,9 @@ func registerJobRoutes(api huma.API, deps Dependencies) {
 		user, ok := userFromContext(ctx)
 		if !ok {
 			return nil, MapDomainError(domain.ErrUnauthorized)
+		}
+		if err := enforceUserRateLimit(deps.RateLimiter, "improve", user.ID, 10, time.Minute); err != nil {
+			return nil, err
 		}
 		if strings.TrimSpace(input.IdempotencyKey) == "" {
 			return nil, huma.NewError(http.StatusBadRequest, "Idempotency-Key header is required")

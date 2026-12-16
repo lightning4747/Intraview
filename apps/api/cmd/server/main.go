@@ -140,6 +140,7 @@ func run(logger *slog.Logger) error {
 		Interviews:      interviewSvc,
 		Readiness:       readinessChecker{ping: store.Ping, secret: internalHMACSecret},
 		LiveKitWebhooks: lkClient,
+		RateLimiter:     limiter,
 		IsDraining:      draining.Load,
 		Config: interfaceshttp.Config{
 			AllowedOrigins:     splitCSV(os.Getenv("ALLOWED_ORIGINS")),

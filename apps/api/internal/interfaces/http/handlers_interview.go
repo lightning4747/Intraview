@@ -117,6 +117,9 @@ func registerInterviewRoutes(api huma.API, deps Dependencies) {
 		if !ok {
 			return nil, MapDomainError(domain.ErrUnauthorized)
 		}
+		if err := enforceUserRateLimit(deps.RateLimiter, "interview", user.ID, 5, time.Minute); err != nil {
+			return nil, err
+		}
 		if strings.TrimSpace(input.IdempotencyKey) == "" {
 			return nil, huma.NewError(http.StatusBadRequest, "Idempotency-Key header is required")
 		}

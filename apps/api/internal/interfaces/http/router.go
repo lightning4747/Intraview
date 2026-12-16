@@ -45,6 +45,7 @@ type Dependencies struct {
 	Interviews      *application.InterviewService
 	Readiness       ReadinessChecker
 	LiveKitWebhooks LiveKitWebhookVerifier
+	RateLimiter     domain.RateLimiter
 	IsDraining      func() bool
 	Config          Config
 }
@@ -70,6 +71,7 @@ func NewRouter(deps Dependencies) (http.Handler, huma.API) {
 	handler = SessionAuthMiddleware(deps.Auth, handler)
 	handler = CSRFOriginCheck(deps.Config.AllowedOrigins, handler)
 	handler = ClientIPMiddleware(deps.Config.ProxySharedSecret, handler)
+	handler = ProxySecretMiddleware(deps.Config.ProxySharedSecret, handler)
 	handler = SecurityHeaders(deps.Config.LiveKitHost, deps.Config.CookieSecure, handler)
 
 	return handler, api

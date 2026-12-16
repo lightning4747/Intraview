@@ -99,11 +99,11 @@ func TestAuthSoftDelete_ImmediateReregisterNormalizedEmailKeepsZeroCredits(t *te
 	ctx := context.Background()
 
 	const (
-		remoteAddr  = "198.51.100.50:1234"
-		normEmail   = "firstlast@gmail.com"
-		password1   = "initial-strong-password-1"
-		password2   = "second-strong-password-2"
-		password3   = "third-strong-password-3"
+		remoteAddr = "198.51.100.50:1234"
+		normEmail  = "firstlast@gmail.com"
+		password1  = "initial-strong-password-1"
+		password2  = "second-strong-password-2"
+		password3  = "third-strong-password-3"
 	)
 
 	// 1. Register with Gmail dot/plus/case variant -> 201 Created, 5 credits, normalized email, grant ledger row.

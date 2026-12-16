@@ -2,10 +2,31 @@
 
 import re
 
-_FILLER = frozenset({
-    "ahem", "ah", "alright", "check", "hello", "hey", "hi", "hmm", "mhm",
-    "mm", "okay", "ok", "right", "sure", "testing", "uh", "um", "well", "yeah", "yep", "yes",
-})
+_FILLER = frozenset(
+    {
+        "ahem",
+        "ah",
+        "alright",
+        "check",
+        "hello",
+        "hey",
+        "hi",
+        "hmm",
+        "mhm",
+        "mm",
+        "okay",
+        "ok",
+        "right",
+        "sure",
+        "testing",
+        "uh",
+        "um",
+        "well",
+        "yeah",
+        "yep",
+        "yes",
+    }
+)
 _MIC_CHECK = re.compile(r"(?:can|could|do) you hear me(?: clearly| now)?")
 _WAIT = re.compile(
     r"(?:just )?(?:one|a) (?:second|sec|moment)"
@@ -31,12 +52,7 @@ def transcript_action(text: str) -> str | None:
     filler_only = any(word in _FILLER for word in words) and all(
         word in _FILLER or word.isdecimal() for word in words
     )
-    if (
-        not words
-        or filler_only
-        or _MIC_CHECK.fullmatch(normalized)
-        or _WAIT.fullmatch(normalized)
-    ):
+    if not words or filler_only or _MIC_CHECK.fullmatch(normalized) or _WAIT.fullmatch(normalized):
         return "ignore"
     if _ADVANCE.fullmatch(normalized):
         return "advance"

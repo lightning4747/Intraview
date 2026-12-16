@@ -192,6 +192,9 @@ func registerAuthRoutes(api huma.API, deps Dependencies) {
 		if !ok {
 			return nil, MapDomainError(domain.ErrUnauthorized)
 		}
+		if err := enforceUserRateLimit(deps.RateLimiter, "delete_me", user.ID, 3, time.Minute); err != nil {
+			return nil, err
+		}
 		if deps.Auth == nil {
 			return nil, huma.NewError(http.StatusInternalServerError, "auth service unavailable")
 		}

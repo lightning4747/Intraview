@@ -3,11 +3,25 @@ package http
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/bow/intraview/apps/api/internal/domain"
 )
+
+type statusErrorWithHeaders struct {
+	huma.StatusError
+	headers http.Header
+}
+
+func (e statusErrorWithHeaders) GetHeaders() http.Header {
+	return e.headers
+}
+
+func (e statusErrorWithHeaders) Unwrap() error {
+	return e.StatusError
+}
 
 // MapDomainError translates domain sentinel errors into Huma HTTP status errors
 // without leaking internal error details on 500s.
@@ -42,10 +56,25 @@ func MapDomainError(err error) huma.StatusError {
 	case errors.Is(err, domain.ErrTooManyRequests),
 		errors.Is(err, domain.ErrRateLimited),
 		errors.Is(err, domain.ErrDailyCapReached):
-		return huma.NewError(http.StatusTooManyRequests, err.Error())
+		headers := make(http.Header)
+		headers.Set("Retry-After", "60")
+		return statusErrorWithHeaders{
+			StatusError: huma.NewError(http.StatusTooManyRequests, err.Error()),
+			headers:     headers,
+		}
 	case errors.Is(err, domain.ErrKillSwitchActive):
 		return huma.NewError(http.StatusServiceUnavailable, err.Error())
 	default:
 		return huma.NewError(http.StatusInternalServerError, "internal server error")
 	}
+}
+
+func enforceUserRateLimit(limiter domain.RateLimiter, action, userID string, limit int, window time.Duration) error {
+	if limiter == nil {
+		return nil
+	}
+	if !limiter.Allow("user:"+action+":"+userID, limit, window) {
+		return MapDomainError(domain.ErrRateLimited)
+	}
+	return nil
 }

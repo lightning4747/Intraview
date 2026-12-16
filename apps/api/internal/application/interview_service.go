@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -13,11 +14,11 @@ import (
 )
 
 type InterviewService struct {
-	store   domain.Store
-	lk      domain.LiveKitClient
-	worker  domain.WorkerControlClient
-	llm     domain.LLMProvider
-	cfg     Config
+	store  domain.Store
+	lk     domain.LiveKitClient
+	worker domain.WorkerControlClient
+	llm    domain.LLMProvider
+	cfg    Config
 }
 
 func NewInterviewService(
@@ -64,6 +65,29 @@ func (s *InterviewService) Start(
 	if questionCount <= 0 || questionCount > 10 {
 		questionCount = 5
 	}
+	if idempotencyKey == "" || len(idempotencyKey) > 128 {
+		return StartInterviewResponse{}, false, fmt.Errorf("%w: Idempotency-Key header is required (1-128 chars)", domain.ErrValidation)
+	}
+
+	reqHash := HashRequest("interview", resumeID, style, fmt.Sprintf("%d", questionCount))
+
+	// Check idempotency before any pre-flight credit/cap checks or external API calls
+	// so valid replays still return their cached response even if credits/caps changed.
+	if existing, err := s.store.GetIdempotencyKey(ctx, userID, idempotencyKey); err == nil {
+		if existing.RequestHash != reqHash {
+			return StartInterviewResponse{}, false, domain.ErrIdempotencyConflict
+		}
+		if existing.ResponseStatus == nil {
+			return StartInterviewResponse{}, false, domain.ErrIdempotencyPending
+		}
+		var resp StartInterviewResponse
+		if err := json.Unmarshal(existing.ResponseBody, &resp); err != nil {
+			return StartInterviewResponse{}, false, err
+		}
+		return resp, true, nil
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return StartInterviewResponse{}, false, err
+	}
 
 	resume, err := s.store.GetResumeByID(ctx, resumeID, userID)
 	if err != nil {
@@ -75,14 +99,33 @@ func (s *InterviewService) Start(
 		return StartInterviewResponse{}, false, err
 	}
 
+	// Pre-flight daily cap and credit balance checks before calling LLM or LiveKit
+	// so 0-credit or daily-capped users cannot burn external quota.
+	// runIdempotentDebitTx still enforces both atomically inside the DB transaction.
+	if s.cfg.DailyCaps.Interviews <= 0 {
+		return StartInterviewResponse{}, false, domain.ErrDailyCapReached
+	}
+	dailyCount, err := s.store.GetDailyUsage(ctx, string(domain.ActionInterview))
+	if err != nil {
+		return StartInterviewResponse{}, false, err
+	}
+	if dailyCount >= s.cfg.DailyCaps.Interviews {
+		return StartInterviewResponse{}, false, domain.ErrDailyCapReached
+	}
+
+	user, err := s.store.GetUserByID(ctx, userID)
+	if err != nil {
+		return StartInterviewResponse{}, false, err
+	}
+	if user.CreditBalance < cost {
+		return StartInterviewResponse{}, false, domain.ErrInsufficientCredits
+	}
+
 	interviewID := uuid.NewString()
 	roomName := "intraview-" + interviewID
-	reqHash := HashRequest("interview", resumeID, style, fmt.Sprintf("%d", questionCount))
 
-	// Mint token and generate questions before committing the debit if possible, or
-	// generate questions inside the flow? Generating questions can take 1-3s; doing it
-	// before the TX avoids holding DB locks while waiting on LLM, and if LLM fails
-	// the user is not debited.
+	// Generating questions can take 1-3s; doing it before the TX avoids holding DB
+	// locks while waiting on LLM, and if LLM/LiveKit fails the user is not debited.
 	questions, err := s.llm.GenerateInterviewQuestions(ctx, resume.ExtractedText, style, questionCount)
 	if err != nil {
 		return StartInterviewResponse{}, false, err

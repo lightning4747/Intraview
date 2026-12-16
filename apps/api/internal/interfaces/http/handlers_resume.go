@@ -86,6 +86,9 @@ func registerResumeRoutes(api huma.API, deps Dependencies) {
 		if !ok {
 			return nil, MapDomainError(domain.ErrUnauthorized)
 		}
+		if err := enforceUserRateLimit(deps.RateLimiter, "resume_upload", user.ID, 10, time.Minute); err != nil {
+			return nil, err
+		}
 		if deps.Resumes == nil {
 			return nil, huma.NewError(http.StatusInternalServerError, "resume service unavailable")
 		}

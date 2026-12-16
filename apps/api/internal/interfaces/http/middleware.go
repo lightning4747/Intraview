@@ -132,6 +132,22 @@ func TrustedClientIP(r *http.Request, proxySharedSecret string) string {
 	return strings.TrimSpace(r.RemoteAddr)
 }
 
+// ProxySecretMiddleware rejects direct-to-origin /api/v1/* requests when
+// proxySharedSecret is non-empty and X-Proxy-Secret does not match in constant time.
+// /healthz, /readyz, /webhooks/livekit, and /internal/* remain exempt.
+func ProxySecretMiddleware(proxySharedSecret string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if proxySharedSecret != "" && strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			provided := r.Header.Get(HeaderProxySecret)
+			if subtle.ConstantTimeCompare([]byte(provided), []byte(proxySharedSecret)) != 1 {
+				writeJSONError(w, http.StatusForbidden, "forbidden")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // ClientIPMiddleware resolves TrustedClientIP and traceparent into the request context.
 func ClientIPMiddleware(proxySharedSecret string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

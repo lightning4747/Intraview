@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+const defaultMaxRateLimiterEntries = 10000
+
 type bucket struct {
 	tokens     float64
 	lastRefill time.Time
@@ -13,10 +15,11 @@ type bucket struct {
 
 // InMemoryRateLimiter implements domain.RateLimiter using per-key token buckets.
 type InMemoryRateLimiter struct {
-	mu      sync.Mutex
-	buckets map[string]*bucket
-	now     func() time.Time
-	ops     int
+	mu         sync.Mutex
+	buckets    map[string]*bucket
+	now        func() time.Time
+	maxEntries int
+	ops        int
 }
 
 // NewInMemoryRateLimiter creates a thread-safe in-memory token-bucket rate limiter.
@@ -26,12 +29,21 @@ func NewInMemoryRateLimiter() *InMemoryRateLimiter {
 
 // NewInMemoryRateLimiterWithClock creates a rate limiter with a custom clock for testing.
 func NewInMemoryRateLimiterWithClock(now func() time.Time) *InMemoryRateLimiter {
+	return NewInMemoryRateLimiterWithMaxEntries(now, defaultMaxRateLimiterEntries)
+}
+
+// NewInMemoryRateLimiterWithMaxEntries creates a bounded rate limiter with a custom clock and entry cap.
+func NewInMemoryRateLimiterWithMaxEntries(now func() time.Time, maxEntries int) *InMemoryRateLimiter {
 	if now == nil {
 		now = time.Now
 	}
+	if maxEntries <= 0 {
+		maxEntries = defaultMaxRateLimiterEntries
+	}
 	return &InMemoryRateLimiter{
-		buckets: make(map[string]*bucket),
-		now:     now,
+		buckets:    make(map[string]*bucket),
+		now:        now,
+		maxEntries: maxEntries,
 	}
 }
 
@@ -54,6 +66,12 @@ func (l *InMemoryRateLimiter) Allow(key string, limit int, window time.Duration)
 
 	b, ok := l.buckets[key]
 	if !ok {
+		if len(l.buckets) >= l.maxEntries {
+			l.pruneExpiredLocked(now)
+			for len(l.buckets) >= l.maxEntries {
+				l.evictOldestLocked()
+			}
+		}
 		l.buckets[key] = &bucket{
 			tokens:     float64(limit) - 1,
 			lastRefill: now,
@@ -84,5 +102,21 @@ func (l *InMemoryRateLimiter) pruneExpiredLocked(now time.Time) {
 		if now.Sub(b.lastRefill) > 2*b.window {
 			delete(l.buckets, k)
 		}
+	}
+}
+
+func (l *InMemoryRateLimiter) evictOldestLocked() {
+	var oldestKey string
+	var oldestTime time.Time
+	first := true
+	for k, b := range l.buckets {
+		if first || b.lastRefill.Before(oldestTime) {
+			oldestKey = k
+			oldestTime = b.lastRefill
+			first = false
+		}
+	}
+	if !first {
+		delete(l.buckets, oldestKey)
 	}
 }

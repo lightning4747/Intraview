@@ -8,14 +8,14 @@ import (
 type InterviewStatus string
 
 const (
-	InterviewCreated            InterviewStatus = "CREATED"
-	InterviewWaitingForWorker   InterviewStatus = "WAITING_FOR_WORKER"
-	InterviewLive               InterviewStatus = "LIVE"
-	InterviewFailedNoWorker     InterviewStatus = "FAILED_NO_WORKER"
-	InterviewFinalizing         InterviewStatus = "FINALIZING"
-	InterviewCompleted          InterviewStatus = "COMPLETED"
-	InterviewAbandonedDisconn   InterviewStatus = "ABANDONED_DISCONNECT"
-	InterviewRefunded           InterviewStatus = "REFUNDED"
+	InterviewCreated          InterviewStatus = "CREATED"
+	InterviewWaitingForWorker InterviewStatus = "WAITING_FOR_WORKER"
+	InterviewLive             InterviewStatus = "LIVE"
+	InterviewFailedNoWorker   InterviewStatus = "FAILED_NO_WORKER"
+	InterviewFinalizing       InterviewStatus = "FINALIZING"
+	InterviewCompleted        InterviewStatus = "COMPLETED"
+	InterviewAbandonedDisconn InterviewStatus = "ABANDONED_DISCONNECT"
+	InterviewRefunded         InterviewStatus = "REFUNDED"
 )
 
 var validInterviewTransitions = map[InterviewStatus]map[InterviewStatus]bool{

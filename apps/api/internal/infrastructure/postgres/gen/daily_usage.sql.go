@@ -9,6 +9,19 @@ import (
 	"context"
 )
 
+const getDailyUsage = `-- name: GetDailyUsage :one
+SELECT count
+FROM daily_usage
+WHERE day = current_date AND resource = $1
+`
+
+func (q *Queries) GetDailyUsage(ctx context.Context, resource string) (int32, error) {
+	row := q.db.QueryRow(ctx, getDailyUsage, resource)
+	var count int32
+	err := row.Scan(&count)
+	return count, err
+}
+
 const incrementDailyUsageIfUnderCap = `-- name: IncrementDailyUsageIfUnderCap :one
 INSERT INTO daily_usage (day, resource, count)
 SELECT current_date, $1, 1

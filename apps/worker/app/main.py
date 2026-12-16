@@ -67,7 +67,13 @@ async def _extract_upload_bytes(request: Request, max_bytes: int) -> bytes:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create the FastAPI app; fails fast if INTERNAL_HMAC_SECRET is missing/empty."""
     resolved_settings = settings if settings is not None else Settings()  # type: ignore[call-arg]
-    application = FastAPI(title="Intraview Worker", version="0.1.0")
+    application = FastAPI(
+        title="Intraview Worker",
+        version="0.1.0",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     application.state.settings = resolved_settings
     from app.security.hmac_auth import NonceReplayCache
 

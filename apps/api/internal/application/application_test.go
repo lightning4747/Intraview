@@ -83,6 +83,22 @@ func (m *memStore) DeleteUser(ctx context.Context, userID string) error {
 	})
 }
 
+func (m *memStore) GetDailyUsage(_ context.Context, resource string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.daily[resource], nil
+}
+
+func (m *memStore) GetIdempotencyKey(_ context.Context, userID, key string) (domain.IdempotencyRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rec, ok := m.idempotency[userID+":"+key]
+	if !ok {
+		return domain.IdempotencyRecord{}, domain.ErrNotFound
+	}
+	return rec, nil
+}
+
 func (m *memStore) CreateSession(_ context.Context, sess domain.Session) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -546,4 +562,151 @@ func TestAuthService_SoftDeleteAnd30DayRestorationLifecycle(t *testing.T) {
 	require.Len(t, store.ledgerRows, 2)
 	_, oldStillExists := store.users[regRes.User.ID]
 	require.False(t, oldStillExists)
+}
+
+type spyLLM struct {
+	calls int
+}
+
+func (s *spyLLM) RoastResume(context.Context, string) (domain.RoastResult, string, error) {
+	return domain.RoastResult{}, "", nil
+}
+
+func (s *spyLLM) ImproveResume(context.Context, string) (domain.ImproveResult, string, error) {
+	return domain.ImproveResult{}, "", nil
+}
+
+func (s *spyLLM) GenerateInterviewQuestions(context.Context, string, string, int) ([]domain.LiveKitQuestion, error) {
+	s.calls++
+	return []domain.LiveKitQuestion{{Index: 1, Topic: "Go", Text: "Explain goroutines."}}, nil
+}
+
+func (s *spyLLM) ScoreInterview(context.Context, string, []domain.TranscriptTurn) (domain.InterviewEvaluation, error) {
+	return domain.InterviewEvaluation{}, nil
+}
+
+type spyLiveKit struct {
+	createRoomCalls int
+	mintTokenCalls  int
+	dispatchCalls   int
+}
+
+func (s *spyLiveKit) CreateRoom(context.Context, string, int, int) error {
+	s.createRoomCalls++
+	return nil
+}
+
+func (s *spyLiveKit) MintParticipantToken(context.Context, string, string, string, time.Duration) (string, error) {
+	s.mintTokenCalls++
+	return "lk-token", nil
+}
+
+func (s *spyLiveKit) DispatchAgent(context.Context, string, []byte) error {
+	s.dispatchCalls++
+	return nil
+}
+
+func (s *spyLiveKit) WSURL() string {
+	return "wss://lk.example.test"
+}
+
+type noopWorkerControl struct{}
+
+func (noopWorkerControl) Healthz(context.Context) error { return nil }
+func (noopWorkerControl) JoinInterview(context.Context, string, string, domain.InterviewPlan) error {
+	return nil
+}
+
+func TestInterviewServiceStart_RejectsZeroCreditAndDailyCappedBeforeExternalCalls(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	t.Run("zero_credits_does_not_call_llm_or_livekit", func(t *testing.T) {
+		t.Parallel()
+		store := newMemStore()
+		store.users["u-zero"] = domain.User{ID: "u-zero", Email: "zero@example.com", CreditBalance: 0}
+		store.resumes["r-1"] = domain.Resume{ID: "r-1", UserID: "u-zero", ExtractedText: "Resume text"}
+
+		llm := &spyLLM{}
+		lk := &spyLiveKit{}
+		svc := application.NewInterviewService(store, lk, noopWorkerControl{}, llm, application.DefaultConfig())
+
+		_, _, err := svc.Start(ctx, "u-zero", "r-1", "balanced", 5, "idem-zero", "")
+		require.ErrorIs(t, err, domain.ErrInsufficientCredits)
+		require.Equal(t, 0, llm.calls)
+		require.Equal(t, 0, lk.mintTokenCalls)
+		require.Equal(t, 0, lk.createRoomCalls)
+	})
+
+	t.Run("daily_cap_zero_does_not_call_llm_or_livekit", func(t *testing.T) {
+		t.Parallel()
+		store := newMemStore()
+		store.users["u-rich"] = domain.User{ID: "u-rich", Email: "rich@example.com", CreditBalance: 10}
+		store.resumes["r-1"] = domain.Resume{ID: "r-1", UserID: "u-rich", ExtractedText: "Resume text"}
+
+		cfg := application.DefaultConfig()
+		cfg.DailyCaps.Interviews = 0
+		llm := &spyLLM{}
+		lk := &spyLiveKit{}
+		svc := application.NewInterviewService(store, lk, noopWorkerControl{}, llm, cfg)
+
+		_, _, err := svc.Start(ctx, "u-rich", "r-1", "balanced", 5, "idem-cap0", "")
+		require.ErrorIs(t, err, domain.ErrDailyCapReached)
+		require.Equal(t, 0, llm.calls)
+		require.Equal(t, 0, lk.mintTokenCalls)
+		require.Equal(t, 0, lk.createRoomCalls)
+	})
+
+	t.Run("daily_cap_exhausted_does_not_call_llm_or_livekit", func(t *testing.T) {
+		t.Parallel()
+		store := newMemStore()
+		store.users["u-rich"] = domain.User{ID: "u-rich", Email: "rich@example.com", CreditBalance: 10}
+		store.resumes["r-1"] = domain.Resume{ID: "r-1", UserID: "u-rich", ExtractedText: "Resume text"}
+		store.daily[string(domain.ActionInterview)] = 1
+
+		cfg := application.DefaultConfig()
+		cfg.DailyCaps.Interviews = 1
+		llm := &spyLLM{}
+		lk := &spyLiveKit{}
+		svc := application.NewInterviewService(store, lk, noopWorkerControl{}, llm, cfg)
+
+		_, _, err := svc.Start(ctx, "u-rich", "r-1", "balanced", 5, "idem-cap1", "")
+		require.ErrorIs(t, err, domain.ErrDailyCapReached)
+		require.Equal(t, 0, llm.calls)
+		require.Equal(t, 0, lk.mintTokenCalls)
+		require.Equal(t, 0, lk.createRoomCalls)
+	})
+
+	t.Run("idempotent_replay_succeeds_even_after_credits_spent_and_does_not_recall_external", func(t *testing.T) {
+		t.Parallel()
+		store := newMemStore()
+		cost, err := domain.CreditCost(domain.ActionInterview)
+		require.NoError(t, err)
+		store.users["u-one"] = domain.User{ID: "u-one", Email: "one@example.com", CreditBalance: cost}
+		store.resumes["r-1"] = domain.Resume{ID: "r-1", UserID: "u-one", ExtractedText: "Resume text"}
+
+		cfg := application.DefaultConfig()
+		cfg.DailyCaps.Interviews = 1
+		llm := &spyLLM{}
+		lk := &spyLiveKit{}
+		svc := application.NewInterviewService(store, lk, noopWorkerControl{}, llm, cfg)
+
+		first, replayed, err := svc.Start(ctx, "u-one", "r-1", "balanced", 5, "idem-replay", "")
+		require.NoError(t, err)
+		require.False(t, replayed)
+		require.Equal(t, 1, llm.calls)
+		require.Equal(t, 1, lk.mintTokenCalls)
+		require.Equal(t, 1, lk.createRoomCalls)
+		require.Equal(t, 0, store.users["u-one"].CreditBalance)
+
+		// Replay with same key succeeds even though user now has 0 credits and daily cap is reached.
+		second, replayed, err := svc.Start(ctx, "u-one", "r-1", "balanced", 5, "idem-replay", "")
+		require.NoError(t, err)
+		require.True(t, replayed)
+		require.Equal(t, first, second)
+		require.Equal(t, 1, llm.calls)
+		require.Equal(t, 1, lk.mintTokenCalls)
+		require.Equal(t, 1, lk.createRoomCalls)
+	})
 }

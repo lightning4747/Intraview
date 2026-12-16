@@ -79,6 +79,8 @@ type Store interface {
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, userID string) (User, error)
 	DeleteUser(ctx context.Context, userID string) error
+	GetDailyUsage(ctx context.Context, resource string) (int, error)
+	GetIdempotencyKey(ctx context.Context, userID, key string) (IdempotencyRecord, error)
 
 	CreateSession(ctx context.Context, s Session) error
 	GetSessionWithUser(ctx context.Context, tokenHash []byte) (Session, User, error)

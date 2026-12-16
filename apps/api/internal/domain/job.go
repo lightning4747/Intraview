@@ -63,8 +63,8 @@ type RoastResult struct {
 }
 
 type RoastPoint struct {
-	Section string `json:"section"`
-	Quote   string `json:"quote"`
+	Section  string `json:"section"`
+	Quote    string `json:"quote"`
 	Critique string `json:"critique"`
 }
 
