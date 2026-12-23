@@ -23,7 +23,12 @@ jobs:
         env:
           GOOSE_DRIVER: postgres
           GOOSE_DBSTRING: ${{ secrets.NEON_DIRECT_DATABASE_URL }}
-        run: goose -dir internal/infrastructure/postgres/migrations up
+        run: |
+          if [ -z "$GOOSE_DBSTRING" ]; then
+            echo "::error::NEON_DIRECT_DATABASE_URL secret is not set in GitHub Actions."
+            exit 1
+          fi
+          goose -dir internal/infrastructure/postgres/migrations up
 
   trigger-render:
     needs: migrate
