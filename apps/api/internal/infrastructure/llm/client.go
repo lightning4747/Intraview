@@ -74,7 +74,7 @@ func newClient(cfg Config, includeGroq bool, logger *slog.Logger) *Client {
 	}
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 35 * time.Second}
+		httpClient = &http.Client{Timeout: 90 * time.Second}
 	}
 
 	var providers []ProviderConfig
@@ -315,7 +315,7 @@ func (c *Client) callChat(ctx context.Context, p ProviderConfig, messages []chat
 		return "", err
 	}
 
-	attemptCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
+	attemptCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, p.Endpoint, bytes.NewReader(body))

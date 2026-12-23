@@ -21,9 +21,9 @@ import (
 )
 
 const (
-	parseTimeout    = 10 * time.Second
+	parseTimeout    = 30 * time.Second
 	maxWorkerResp   = 2 << 20 // 2 MiB
-	defaultHTTPWait = 15 * time.Second
+	defaultHTTPWait = 35 * time.Second
 )
 
 // Client communicates with the Python doc/voice worker over HTTP with HMAC auth.

@@ -79,7 +79,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application.state.hmac_replay_cache = NonceReplayCache()
 
-    @application.get("/healthz")
+    @application.api_route("/", methods=["GET", "HEAD"])
+    @application.api_route("/healthz", methods=["GET", "HEAD"])
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
 

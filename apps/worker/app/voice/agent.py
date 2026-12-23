@@ -37,7 +37,7 @@ logger = logging.getLogger("intraview.worker")
 TOPIC = "intraview.interview"
 HARD_CAP_SECONDS = 600
 
-server = AgentServer(num_idle_processes=1, initialize_process_timeout=30)
+server = AgentServer(num_idle_processes=0, initialize_process_timeout=60)
 
 
 def prewarm(proc: JobProcess) -> None:

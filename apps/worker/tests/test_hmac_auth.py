@@ -40,6 +40,8 @@ def test_healthz_is_unsigned() -> None:
     resp = client.get("/healthz")
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}
+    assert client.head("/healthz").status_code == 200
+    assert client.head("/").status_code == 200
 
 
 def test_openapi_and_docs_are_disabled() -> None:
